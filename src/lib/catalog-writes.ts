@@ -13,6 +13,7 @@ import { isHomeMadeKind, priceKey, type HomeMadeSettings, type HomeMadeKind } fr
 import { hasControlChars } from '@/lib/text-checks';
 import { homeMadeConflict } from '@/lib/home-made-drafts';
 import { z } from 'zod/v4';
+import { validateBreadSteps, type BreadStep } from '@/lib/bread-steps';
 import { revalidatePublicSite } from '@/lib/public-site';
 import {
   recipeFromEntries,
@@ -138,6 +139,47 @@ export async function saveRecipe(
     VALUES ${sql.join(values, sql`, `)}
   `);
 
+  return { ok: true };
+}
+
+// ---- Bread steps ----
+
+/**
+ * Replaces a bread's "don't forget" steps whole. Validates itself, so the
+ * mini-app route and an approved MCP proposal hold the same rules.
+ */
+export async function saveBreadSteps(
+  groupId: number,
+  breadTypeId: number,
+  steps: BreadStep[]
+): Promise<WriteResult> {
+  const checked = validateBreadSteps(steps);
+  if (!checked.ok) return { ok: false, status: 400, error: checked.message };
+
+  const [owned] = await db
+    .select({ id: breadTypes.id })
+    .from(breadTypes)
+    .where(and(eq(breadTypes.id, breadTypeId), eq(breadTypes.groupId, groupId)))
+    .limit(1);
+  if (!owned) return { ok: false, status: 404, error: 'Bread type not found' };
+
+  if (checked.steps.length === 0) {
+    await db.execute(sql`DELETE FROM bread_type_steps WHERE bread_type_id = ${breadTypeId}`);
+    return { ok: true };
+  }
+
+  // Delete + insert as ONE statement (neon-http has no interactive
+  // transactions), so a failed insert cannot leave the bread with no steps.
+  const values = checked.steps.map(
+    (s, i) => sql`(${breadTypeId}, ${i}, ${s.step}, ${s.purpose})`
+  );
+  await db.execute(sql`
+    WITH cleared AS (
+      DELETE FROM bread_type_steps WHERE bread_type_id = ${breadTypeId}
+    )
+    INSERT INTO bread_type_steps (bread_type_id, sort_order, step, purpose)
+    VALUES ${sql.join(values, sql`, `)}
+  `);
   return { ok: true };
 }
 

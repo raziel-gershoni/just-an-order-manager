@@ -339,6 +339,25 @@ export const breadRecipeIngredients = pgTable('bread_recipe_ingredients', {
 });
 
 /**
+ * The "don't forget" steps of a bread: a short ordered list, each a step and
+ * the reason for it, shown to the baker on the kitchen screen. Tenancy comes
+ * from the bread type; the list is replaced whole on every save.
+ */
+export const breadTypeSteps = pgTable(
+  'bread_type_steps',
+  {
+    id: serial('id').primaryKey(),
+    breadTypeId: integer('bread_type_id')
+      .notNull()
+      .references(() => breadTypes.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    step: varchar('step', { length: 120 }).notNull(),
+    purpose: varchar('purpose', { length: 200 }).notNull(),
+  },
+  (t) => [index('bread_type_steps_bread_idx').on(t.breadTypeId)]
+);
+
+/**
  * What a kilo of each ingredient costs, per group.
  *
  * Keyed on (name, kind) rather than an ingredient id because recipe rows carry
