@@ -18,6 +18,9 @@ import {
 import { friendlyError } from '@/lib/utils';
 import { SectionCard } from '../SectionCard';
 
+// Re-exported so callers may import it from the component; defined once in lib.
+export { draftToSave };
+
 function errorText(t: (key: string) => string, error: BreadStepsError): string {
   if (error.code === 'too_many') {
     return t('catalog.steps_err_too_many').replace('{max}', String(MAX_BREAD_STEPS));
