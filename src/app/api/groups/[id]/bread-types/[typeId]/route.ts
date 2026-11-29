@@ -2,6 +2,7 @@ import { withAuth, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { db } from '@/db';
 import { breadTypes, breadSizes, breadTypeSizes, breadAdditions, breadTypeAdditions } from '@/db/schema';
 import { eq, and, asc } from 'drizzle-orm';
+import { loadBreadSteps } from '@/lib/bread-steps-db';
 
 function parsePath(url: string): { groupId: number; typeId: number } {
   const parts = new URL(url).pathname.split('/');
@@ -76,5 +77,7 @@ export const GET = withAuth(async (request, auth) => {
     enabled: enabledAdditionsMap.has(a.id),
   }));
 
-  return jsonResponse({ breadType: { ...breadType, sizes, additions } });
+  const steps = (await loadBreadSteps(groupId, [typeId])).get(typeId) ?? [];
+
+  return jsonResponse({ breadType: { ...breadType, sizes, additions, steps } });
 });

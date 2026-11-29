@@ -8,16 +8,18 @@ import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { LoadError } from '@/components/ui/LoadError';
 import { friendlyError } from '@/lib/utils';
+import type { BreadStep } from '@/lib/bread-steps';
 import type { MediaAsset } from '@/components/site-editor/MediaLibrary';
 import { DetailsSection } from './sections/DetailsSection';
 import { RecipeSection } from './sections/RecipeSection';
 import { SizesSection } from './sections/SizesSection';
 import { TiersSection } from './sections/TiersSection';
+import { StepsSection } from './sections/StepsSection';
 import { AdditionsSection } from './sections/AdditionsSection';
 import { BrandingSection, type Branding } from './sections/BrandingSection';
 import type { Tier, TypeDetailAddition, TypeDetailSize } from './types';
 
-type SectionKey = 'details' | 'recipe' | 'sizes' | 'tiers' | 'additions' | 'branding';
+type SectionKey = 'details' | 'recipe' | 'steps' | 'sizes' | 'tiers' | 'additions' | 'branding';
 
 /**
  * The full-screen bread editor.
@@ -67,6 +69,7 @@ export function BreadSheet({
 
   const [sizes, setSizes] = useState<TypeDetailSize[]>([]);
   const [additions, setAdditions] = useState<TypeDetailAddition[]>([]);
+  const [steps, setSteps] = useState<BreadStep[]>([]);
   const [branding, setBranding] = useState<Branding>({
     badgeType: null,
     badgeLabel: null,
@@ -85,6 +88,7 @@ export function BreadSheet({
   const [dirty, setDirty] = useState<Record<SectionKey, boolean>>({
     details: false,
     recipe: false,
+    steps: false,
     sizes: false,
     tiers: false,
     additions: false,
@@ -100,6 +104,7 @@ export function BreadSheet({
     return {
       details: make('details'),
       recipe: make('recipe'),
+      steps: make('steps'),
       sizes: make('sizes'),
       tiers: make('tiers'),
       additions: make('additions'),
@@ -113,6 +118,7 @@ export function BreadSheet({
       breadType: {
         sizes: TypeDetailSize[];
         additions: TypeDetailAddition[];
+        steps: BreadStep[];
         badgeType: string | null;
         badgeLabel: string | null;
         badgeIcon: string | null;
@@ -123,6 +129,7 @@ export function BreadSheet({
         if (cancelled) return;
         setSizes(breadType.sizes);
         setAdditions(breadType.additions);
+        setSteps(breadType.steps ?? []);
         setBranding({
           badgeType: breadType.badgeType,
           badgeLabel: breadType.badgeLabel,
@@ -147,6 +154,7 @@ export function BreadSheet({
   const dirtyLabels: Record<SectionKey, string> = {
     details: t('catalog.section_details'),
     recipe: t('settings.recipe'),
+    steps: t('catalog.steps_title'),
     sizes: t('catalog.section_sizes'),
     tiers: t('catalog.tier_overrides'),
     additions: t('settings.enabled_additions'),
@@ -224,6 +232,16 @@ export function BreadSheet({
               open={open === 'recipe'}
               onToggle={toggle('recipe')}
               onDirtyChange={markDirty.recipe}
+            />
+
+            <StepsSection
+              groupId={groupId}
+              typeId={typeId}
+              open={open === 'steps'}
+              onToggle={toggle('steps')}
+              steps={steps}
+              onSaved={setSteps}
+              onDirtyChange={markDirty.steps}
             />
 
             <SizesSection
