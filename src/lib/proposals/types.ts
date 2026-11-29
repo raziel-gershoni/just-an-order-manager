@@ -1,13 +1,14 @@
 import { z } from 'zod/v4';
 import { PRICE_INPUT } from '@/lib/pricing';
 import { recipeInputSchema, type WriteResult } from '@/lib/catalog-writes';
+import { breadStepsInputSchema } from '@/lib/bread-steps';
 
 /**
  * What Claude may propose, as zod schemas. They are the MCP tools' inputs (one
  * tool per kind) and the one place the proposal engine's kinds are typed.
  */
 
-export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made';
+export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made' | 'bread_steps';
 
 const id = z.number().int().positive();
 const price = z.string().regex(PRICE_INPUT);
@@ -75,6 +76,8 @@ export const homeMadeRemovalProposalSchema = z.object({
   ingredientKind: z.enum(['starter', 'tangzhong']),
 });
 
+export const breadStepsProposalSchema = z.object({ breadTypeId: id, steps: breadStepsInputSchema });
+
 export type ProposalInput =
   | ({ kind: 'recipe' } & z.infer<typeof recipeProposalSchema>)
   | ({ kind: 'size_price' } & z.infer<typeof sizePriceProposalSchema>)
@@ -82,7 +85,8 @@ export type ProposalInput =
   | ({ kind: 'deal' } & z.infer<typeof dealProposalSchema>)
   | ({ kind: 'ingredient_price' } & z.infer<typeof ingredientPriceProposalSchema>)
   | ({ kind: 'home_made' } & z.infer<typeof homeMadeProposalSchema>)
-  | ({ kind: 'home_made'; remove: true } & z.infer<typeof homeMadeRemovalProposalSchema>);
+  | ({ kind: 'home_made'; remove: true } & z.infer<typeof homeMadeRemovalProposalSchema>)
+  | ({ kind: 'bread_steps' } & z.infer<typeof breadStepsProposalSchema>);
 
 export type Prepared = {
   /** Ids that say what the proposal is about: kept so approval re-reads the same thing. */

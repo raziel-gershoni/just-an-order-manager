@@ -23,6 +23,8 @@ import { costScaledRecipe, homeMadePricePerKg, isHomeMadeKind, priceKey } from '
 import { buildIncomeReport } from '@/lib/income-report';
 import { KIND_DISPLAY_ORDER, scaleRecipe, withBakersPercents, type IngredientKind } from '@/lib/recipe';
 import { totalHydration } from '@/lib/hydration';
+import type { BreadStep } from '@/lib/bread-steps';
+import { loadBreadSteps } from '@/lib/bread-steps-db';
 
 /**
  * What the bakery MCP lets Claude read. Every function is scoped to one bakery
@@ -62,6 +64,8 @@ export interface BreadView {
   /** Size-wide deals for the sizes this bread offers, then the bread's own deals. */
   deals: { dealScope: 'size' | 'bread'; breadSizeId: number; minQty: number; price: string }[];
   additions: { id: number; name: string }[];
+  /** The don't-forget steps, in order; [] when the bread has none. */
+  steps: BreadStep[];
 }
 
 export async function listBreads(groupId: number): Promise<{ additionsSurcharge: string; breads: BreadView[] }> {
@@ -78,7 +82,7 @@ export async function listBreads(groupId: number): Promise<{ additionsSurcharge:
   if (types.length === 0) return { additionsSurcharge, breads: [] };
 
   const typeIds = types.map((t) => t.id);
-  const [links, tiers, additions] = await Promise.all([
+  const [links, tiers, additions, stepsByBread] = await Promise.all([
     db
       .select({
         breadTypeId: breadTypeSizes.breadTypeId,
@@ -114,6 +118,7 @@ export async function listBreads(groupId: number): Promise<{ additionsSurcharge:
         )
       )
       .orderBy(asc(breadTypeAdditions.sortOrder), asc(breadAdditions.sortOrder), asc(breadAdditions.id)),
+    loadBreadSteps(groupId, typeIds),
   ]);
 
   const breads = types.map((type): BreadView => {
@@ -146,6 +151,7 @@ export async function listBreads(groupId: number): Promise<{ additionsSurcharge:
         ...tiers.filter((x) => x.breadTypeId === type.id).map(deal('bread')),
       ],
       additions: additions.filter((a) => a.breadTypeId === type.id).map((a) => ({ id: a.id, name: a.name })),
+      steps: stepsByBread.get(type.id) ?? [],
     };
   });
   return { additionsSurcharge, breads };

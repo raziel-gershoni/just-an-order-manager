@@ -3,6 +3,7 @@ import { z } from 'zod/v4';
 import { createProposal } from '@/lib/proposals/engine';
 import {
   breadPriceProposalSchema,
+  breadStepsProposalSchema,
   dealProposalSchema,
   homeMadeProposalSchema,
   homeMadeRemovalProposalSchema,
@@ -21,7 +22,7 @@ import {
 } from './reads';
 
 /**
- * The bakery MCP server: five read tools and seven propose tools, bound to one
+ * The bakery MCP server: five read tools and eight propose tools, bound to one
  * bakery. A propose tool stores a pending proposal and changes nothing; only the
  * owner's approval on the chat's card applies it (see the decision route), and
  * there is deliberately no tool that approves or rejects.
@@ -103,7 +104,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'Every bread of the bakery, inactive ones included (marked active:false), with its sizes (id, weight, the size\'s own price, ' +
           'this bread\'s own price override if any, and the price that applies), its quantity deals (dealScope "size" is the size-wide deal ' +
           'for a size this bread offers, "bread" is a deal for this bread alone and wins over the size-wide one at the same quantity), ' +
-          'and its additions. Also the additions surcharge. Ids are used by the propose tools. ' + MONEY,
+          'its additions, and its don\'t-forget steps (step + purpose, in order). Also the additions surcharge. Ids are used by the propose tools. ' + MONEY,
         z.object({}),
         () => listBreads(groupId)
       );
@@ -204,6 +205,14 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
           '(usedBy empty). One a recipe uses cannot be removed here.',
         homeMadeRemovalProposalSchema,
         (args: z.infer<typeof homeMadeRemovalProposalSchema>) => ({ kind: 'home_made', remove: true, ...args })
+      );
+      propose(
+        'propose_bread_steps',
+        'Propose don\'t-forget steps',
+        'Replace one bread\'s whole list of don\'t-forget steps, in order. Each step is what to do plus why it matters (both required). ' +
+          'An empty list removes all of them. Up to 10 steps; step up to 120 characters, purpose up to 200, no line breaks. ' + IDS,
+        breadStepsProposalSchema,
+        (args: z.infer<typeof breadStepsProposalSchema>) => ({ kind: 'bread_steps', ...args })
       );
     },
     { serverInfo: { name: 'bakery', version: '1.0.0' } }

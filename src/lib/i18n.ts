@@ -952,6 +952,9 @@ const translations: Record<string, string> = {
   'kitchen.shabbat_key_refused': 'famcal לא מקבל את המפתח (FAMCAL_API_KEY), ולכן שום דבר לא נשמר. צריך ליצור מפתח חדש ב־famcal.',
 
   // MCP proposals: the card text the owner approves (plain Telegram text, not the mini app)
+  'proposal.steps_title': 'לא לשכוח — {bread}',
+  'proposal.steps_line': '{n}. {step} — {purpose}',
+  'proposal.steps_cleared': 'להסיר את כל השלבים',
   'proposal.recipe_title': 'מתכון {bread}',
   'proposal.recipe_changed': '{name}: {from}% ← {to}%',
   'proposal.recipe_added': 'נוסף {name}: {to}%',

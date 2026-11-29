@@ -187,3 +187,12 @@ The owner asked for the bot to clean up the ingredient lists.
 - **New tool `propose_remove_home_made_ingredient`** (`name`, `ingredientKind`): removes a home-made entry that no recipe uses (proposal kind `home_made`, after = null). An entry a recipe uses is removed on the catalogue screen, not by the bot.
 - **Staleness:** a removal stores the values and the usage it was proposed against. If a recipe or home-made entry starts using the ingredient before approval, the approval is refused as stale.
 - **Reads:** `get_ingredient_prices` gives each price and each home-made entry a `usedBy` list, so Claude can tell what may be removed.
+
+## Addendum 2026-11-29: don't-forget steps
+
+The owner explicitly added a bread's don't-forget steps (what to do plus why, in order) to what the bot may read and propose. Spec: `docs/superpowers/specs/2026-11-29-bread-steps-design.md`.
+
+- **Read:** `list_breads` gives every bread a `steps` list (`step`, `purpose`, in order; `[]` when none).
+- **New tool `propose_bread_steps`** (`breadTypeId`, `steps`): replaces the bread's whole list (proposal kind `bread_steps`). An empty list removes all steps. The limits are the mini app's (`src/lib/bread-steps.ts`), and approval writes through `saveBreadSteps` in `src/lib/catalog-writes.ts`, the same function the mini-app route calls.
+- **Staleness:** the proposal stores the ordered list it was made from; any change to it (including a reorder) before approval makes the approval stale.
+- **Logs:** carry ids only, never step text.

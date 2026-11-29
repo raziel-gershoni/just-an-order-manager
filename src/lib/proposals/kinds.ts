@@ -25,11 +25,14 @@ import {
   upsertHomeMade,
   deleteHomeMade,
   checkHomeMade,
+  saveBreadSteps,
   hasControlChars,
   type RecipeInput,
   type WriteResult,
 } from '@/lib/catalog-writes';
 import { totalHydration, type HydrationSplits } from '@/lib/hydration';
+import { validateBreadSteps, type BreadStep } from '@/lib/bread-steps';
+import { loadBreadSteps } from '@/lib/bread-steps-db';
 import { loadHydrationSplits, loadIngredientsForPricing, loadIngredientsInUse } from '@/lib/ingredient-costs';
 import type { KindHandler, Prepared, ProposalInput, ProposalKind } from './types';
 
@@ -618,6 +621,41 @@ async function prepareHomeMade(groupId: number, input: Of<'home_made'>): Promise
   };
 }
 
+// ---- bread steps ----
+
+/** The bread's steps in order, trimmed; [] when it has none. Order counts here, unlike a recipe. */
+async function readBreadSteps(groupId: number, breadTypeId: number): Promise<BreadStep[] | typeof MISSING> {
+  if (!(await findBread(groupId, breadTypeId))) return MISSING;
+  const found = (await loadBreadSteps(groupId, [breadTypeId])).get(breadTypeId) ?? [];
+  return found.map((s) => ({ step: s.step.trim(), purpose: s.purpose.trim() }));
+}
+
+function breadStepsSummary(breadName: string, steps: BreadStep[]): string {
+  const lines =
+    steps.length === 0
+      ? [t('proposal.steps_cleared')]
+      : steps.map((s, i) => fill('proposal.steps_line', { n: i + 1, step: s.step, purpose: s.purpose }));
+  return [fill('proposal.steps_title', { bread: breadName }), ...lines].join('\n');
+}
+
+async function prepareBreadSteps(groupId: number, input: Of<'bread_steps'>): Promise<Prep> {
+  const bread = await findBread(groupId, input.breadTypeId);
+  if (!bread) return fail(NOT_FOUND);
+  const checked = validateBreadSteps(input.steps);
+  if (!checked.ok) return fail(checked.message);
+  const before = await readBreadSteps(groupId, input.breadTypeId);
+  if (sameBefore(before, checked.steps)) return fail(ALREADY);
+  return {
+    ok: true,
+    prepared: {
+      target: { breadTypeId: input.breadTypeId },
+      before,
+      after: { steps: checked.steps },
+      summaryHe: breadStepsSummary(bread.name, checked.steps),
+    },
+  };
+}
+
 // ---- The table ----
 
 export const KINDS: Record<ProposalKind, KindHandler> = {
@@ -680,5 +718,10 @@ export const KINDS: Record<ProposalKind, KindHandler> = {
         wasteFactor: Number(a.wasteFactor),
       });
     },
+  },
+  bread_steps: {
+    prepare: (g, i) => prepareBreadSteps(g, i as Of<'bread_steps'>),
+    readBefore: (g, target) => readBreadSteps(g, Number(target.breadTypeId)),
+    apply: (g, target, after) => saveBreadSteps(g, Number(target.breadTypeId), (after as { steps: BreadStep[] }).steps),
   },
 };
