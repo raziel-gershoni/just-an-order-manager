@@ -57,6 +57,42 @@ body {
 /* no pencil marks on a screen */
 .kitchen .tick, .kitchen .box { display: none; }
 
+/* ---- "don't forget": the breads' steps, above everything else on the day ----
+   Guidance, not an alarm: the stamp purple as a frame and a filled title tab on
+   the stub tone, not the flag red, so it stands apart from the paper sections
+   below without shouting. The steps are a sequence, so they are numbered. */
+.kitchen .steps {
+  margin-block: 16px 4px; padding: 0 14px 6px;
+  background: var(--stub); border: 3px solid var(--stamp); border-radius: 10px;
+}
+.kitchen .steps-title {
+  display: inline-block; margin: -3px 0 0; padding: 4px 14px 5px;
+  background: var(--stamp); color: var(--on-stamp);
+  border-radius: 0 0 8px 8px;
+  font-size: 18px; font-weight: 800; line-height: 1.2;
+}
+.kitchen .steps-bread { padding-top: 12px; }
+.kitchen .steps-bread + .steps-bread { margin-top: 12px; border-top: 2px dashed var(--rule); }
+.kitchen .steps-bread h3 {
+  margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.kitchen .steps-list { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.kitchen .steps-list li {
+  counter-increment: step; position: relative;
+  padding: 6px 0 6px 0; padding-inline-start: 34px;
+  overflow-wrap: anywhere;
+}
+.kitchen .steps-list li::before {
+  content: counter(step); position: absolute; inset-inline-start: 0; top: 8px;
+  width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--stamp); color: var(--stamp);
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  font-size: 14px; font-weight: 700; line-height: 20px; text-align: center;
+}
+.kitchen .steps-do { display: block; font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--ink); }
+.kitchen .steps-why { display: block; margin-top: 2px; font-size: 16px; line-height: 1.35; color: var(--ink-soft); }
+
 /* ---- bigger type, same hierarchy ---- */
 .kitchen .section-head { margin: 20px 0 8px; }
 .kitchen .section-head h2 { font-size: 15px; }

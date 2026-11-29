@@ -908,6 +908,7 @@ const translations: Record<string, string> = {
   'kitchen.orders_many': '{n} הזמנות',
   'kitchen.items_one': 'פריט אחד',
   'kitchen.items_many': '{n} פריטים',
+  'kitchen.steps_title': 'לא לשכוח',
   'kitchen.updated_at': 'עודכן {time}',
   'kitchen.offline': 'אין חיבור · עודכן לאחרונה {time}',
   'kitchen.not_connected_title': 'המסך לא מחובר',

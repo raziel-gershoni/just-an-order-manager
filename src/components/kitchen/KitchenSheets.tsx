@@ -1,4 +1,5 @@
 import { MixSection, BakeSection, OrderBlock } from '@/components/print/SheetParts';
+import { KitchenSteps } from './KitchenSteps';
 import { t } from '@/lib/i18n';
 // Type-only: the client bundle must never pull in kitchen-sheet / print-sheet (they reach the database).
 import type { KitchenData, KitchenDay } from '@/lib/kitchen-sheet';
@@ -21,6 +22,7 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
         <p className="empty">{t('kitchen.no_orders_today')}</p>
       ) : (
         <>
+          <KitchenSteps breads={day.steps} idPrefix={prefix} />
           {showRecipe && <MixSection sheet={sheet} idPrefix={prefix} />}
           <BakeSection sheet={sheet} idPrefix={prefix} />
           <section className="orders" aria-label={day.title}>

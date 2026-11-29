@@ -11,6 +11,9 @@ import { DATA_TAG } from './cache-tags';
 import { cacheEpoch, SAFETY_REVALIDATE_SECONDS } from './kitchen-screen';
 import { kitchenShabbat, readShabbatTimes } from './shabbat-times';
 import type { KitchenShabbat } from './shabbat-view';
+import { stepsForSheets, type KitchenBreadSteps } from './kitchen-steps';
+
+export type { KitchenBreadSteps };
 
 /**
  * What the kitchen screen shows: the print sheet of every coming day, built by
@@ -37,6 +40,8 @@ export interface KitchenDay {
   /** The heading, built here because this module can't be imported by the client component that shows it. */
   title: string;
   sheet: PrintSheet;
+  /** The "don't forget" steps of the breads on this day's orders (src/lib/kitchen-steps.ts); empty when none have steps. */
+  steps: KitchenBreadSteps[];
 }
 export interface KitchenData {
   today: string;
@@ -88,12 +93,16 @@ export async function loadKitchenData(groupId: number, today: string): Promise<K
     ...dates.map((d) => buildPrintSheet(groupId, d, { withUndated: display.asapInToday && d === today })),
   ]);
 
+  const showAsap = !!asapSheet && asapSheet.orders.length > 0;
+  const stepsPerSheet = await stepsForSheets(groupId, showAsap ? [asapSheet, ...sheets] : sheets);
+  const asapSteps = showAsap ? stepsPerSheet.shift()! : [];
+
   const days = dates.map((date, i): KitchenDay => {
     const kind: KitchenDayKind = date === today ? 'today' : date === tomorrow ? 'tomorrow' : 'later';
-    return { key: date, kind, date, title: dayTitle(kind, date), sheet: sheets[i] };
+    return { key: date, kind, date, title: dayTitle(kind, date), sheet: sheets[i], steps: stepsPerSheet[i] };
   });
-  if (asapSheet && asapSheet.orders.length > 0) {
-    days.unshift({ key: 'asap', kind: 'asap', date: null, title: dayTitle('asap', null), sheet: asapSheet });
+  if (showAsap) {
+    days.unshift({ key: 'asap', kind: 'asap', date: null, title: dayTitle('asap', null), sheet: asapSheet, steps: asapSteps });
   }
   return { today, builtAt: new Date().toISOString(), showRecipe: display.kitchenShowRecipe, days, ...attention, shabbat: kitchenShabbat(shabbatTimes, today) };
 }
