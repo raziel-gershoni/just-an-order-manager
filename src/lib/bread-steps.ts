@@ -80,7 +80,19 @@ export function validateBreadSteps(
 export function draftToSave(
   rows: BreadStep[]
 ): { ok: true; steps: BreadStep[] } | { ok: false; error: BreadStepsError } {
-  const kept = rows.filter((r) => r.step.trim() !== '' || r.purpose.trim() !== '');
+  // Remember each kept row's place in the list the user sees, so a message
+  // names that row and not its place among the rows that survived the filter.
+  const keptAt: number[] = [];
+  const kept = rows.filter((r, i) => {
+    const used = r.step.trim() !== '' || r.purpose.trim() !== '';
+    if (used) keptAt.push(i);
+    return used;
+  });
   const result = validateBreadSteps(kept);
-  return result.ok ? result : { ok: false, error: result.error };
+  if (result.ok) return result;
+  const { error } = result;
+  return {
+    ok: false,
+    error: error.code === 'too_many' ? error : { ...error, index: keptAt[error.index] },
+  };
 }

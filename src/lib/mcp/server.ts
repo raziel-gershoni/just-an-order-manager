@@ -1,5 +1,6 @@
 import { createMcpHandler } from 'mcp-handler';
 import { z } from 'zod/v4';
+import { MAX_BREAD_STEPS, MAX_PURPOSE_LENGTH, MAX_STEP_LENGTH } from '@/lib/bread-steps';
 import { createProposal } from '@/lib/proposals/engine';
 import {
   breadPriceProposalSchema,
@@ -210,7 +211,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'propose_bread_steps',
         'Propose don\'t-forget steps',
         'Replace one bread\'s whole list of don\'t-forget steps, in order. Each step is what to do plus why it matters (both required). ' +
-          'An empty list removes all of them. Up to 10 steps; step up to 120 characters, purpose up to 200, no line breaks. ' + IDS,
+          `An empty list removes all of them. Up to ${MAX_BREAD_STEPS} steps; step up to ${MAX_STEP_LENGTH} characters, purpose up to ${MAX_PURPOSE_LENGTH}, no line breaks. ` + IDS,
         breadStepsProposalSchema,
         (args: z.infer<typeof breadStepsProposalSchema>) => ({ kind: 'bread_steps', ...args })
       );

@@ -154,7 +154,7 @@ export function BreadSheet({
   const dirtyLabels: Record<SectionKey, string> = {
     details: t('catalog.section_details'),
     recipe: t('settings.recipe'),
-    steps: t('catalog.steps_title'),
+    steps: t('catalog.steps_dirty_label'),
     sizes: t('catalog.section_sizes'),
     tiers: t('catalog.tier_overrides'),
     additions: t('settings.enabled_additions'),

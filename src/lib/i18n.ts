@@ -294,6 +294,7 @@ const translations: Record<string, string> = {
   'catalog.saved': '!נשמר',
   'catalog.save_failed': 'השמירה נכשלה',
   'catalog.steps_title': 'לא לשכוח',
+  'catalog.steps_dirty_label': '״לא לשכוח״',
   'catalog.steps_hint': 'שלבים שקל לפספס, ולמה הם חשובים. מופיעים במסך המטבח בכל יום שאופים את הלחם הזה.',
   'catalog.steps_step_ph': 'מה לעשות, למשל: להוריד את הטמפרטורה ל־220°',
   'catalog.steps_purpose_ph': 'ולמה, למשל: כדי שהקרום לא יישרף',

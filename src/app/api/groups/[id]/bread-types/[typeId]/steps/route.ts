@@ -26,6 +26,7 @@ export const PUT = withAuth(async (request, auth) => {
   try {
     json = await request.json();
   } catch {
+    console.warn('[bread-steps] unreadable body', { groupId, typeId });
     return errorResponse('Invalid JSON body', 400);
   }
   const parsed = bodySchema.safeParse(json);

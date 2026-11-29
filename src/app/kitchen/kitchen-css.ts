@@ -74,7 +74,7 @@ body {
 .kitchen .steps-bread { padding-top: 12px; }
 .kitchen .steps-bread + .steps-bread { margin-top: 12px; border-top: 2px dashed var(--rule); }
 .kitchen .steps-bread h3 {
-  margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--ink-soft);
+  margin: 0 0 4px; font-size: 17px; font-weight: 700; color: var(--ink);
   overflow-wrap: anywhere;
 }
 .kitchen .steps-list { margin: 0; padding: 0; list-style: none; counter-reset: step; }
