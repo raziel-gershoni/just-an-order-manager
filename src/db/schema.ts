@@ -515,6 +515,11 @@ export const orders = pgTable('orders', {
   // NextChange, parsed in src/lib/order-next-change.ts), applied once when this
   // order is delivered. Null = clone this order as it is.
   nextChange: jsonb('next_change'),
+  // בהקדם orders: the day the bakers mix the dough. The baking day is this
+  // plus one (bakeDay in src/lib/asap.ts). Null until answered.
+  mixingDay: date('mixing_day'),
+  mixingAnsweredBy: integer('mixing_answered_by').references(() => users.id, { onDelete: 'set null' }),
+  mixingAnsweredAt: timestamp('mixing_answered_at', { withTimezone: true }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
