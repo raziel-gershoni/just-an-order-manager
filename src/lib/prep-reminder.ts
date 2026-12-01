@@ -1,10 +1,12 @@
+import { addDaysStr } from './date-utils';
+
 /**
  * Whether the prep reminder cron sends on this run. The schedule fires at 06:00
- * and 20:00 Israel time every day; only two of the fourteen weekly runs send:
- * the morning run Sunday to Friday (for the next day) and the evening run on
- * Saturday (for Sunday, after Shabbat). `weekday` is 0 = Sunday ... 6 = Saturday
- * (weekdayIndex), `hour` the Israel hour (israelHour).
+ * and 20:00 Israel time every day; only the runs that fit the bakery's rest days
+ * send (Shabbat and Yom Tov alike, from `restDays`): the morning run when today
+ * is not a rest day, and the evening run on the evening the rest ends (today is
+ * a rest day, tomorrow is not). `hour` is the Israel hour (israelHour).
  */
-export function prepSlotSends(weekday: number, hour: number): boolean {
-  return weekday === 6 ? hour >= 12 : hour < 12;
+export function prepSlotSends(today: string, hour: number, rest: Set<string>): boolean {
+  return hour < 12 ? !rest.has(today) : rest.has(today) && !rest.has(addDaysStr(today, 1));
 }
