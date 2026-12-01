@@ -240,6 +240,24 @@ export async function notifyPendingApproval(
   }, keyboard);
 }
 
+type OverdueRow = { id: number; customerName: string; bakeDay: string | null; isAsap: boolean; status: string };
+
+/** The overdue nudge's text: each order with its baking day's weekday, tagged בהקדם when it is one. */
+export function overdueText(overdue: OverdueRow[], more: number, lang: 'en' | 'he'): string {
+  const total = overdue.length + more;
+  const title =
+    total === 1 ? t('notify.overdue_one', lang) : t('notify.overdue_many', lang).replace('{n}', String(total));
+  const lines = [`<b>⏰ ${title}</b>`, RULE];
+  for (const o of overdue) {
+    const when = o.bakeDay ? formatWeekdayShort(o.bakeDay) : t('delivery.asap', lang);
+    const tag = o.isAsap && o.bakeDay ? ` · ${t('delivery.asap', lang)}` : '';
+    lines.push(`<b>#${o.id} ${esc(o.customerName)}</b> — ${when}${tag} · ${t(`status.${o.status}`, lang)}`);
+  }
+  if (more > 0) lines.push(``, `<i>${t('notify.and_more', lang)} ${more}</i>`);
+  lines.push(``, `<i>${t('notify.open_orders_tab', lang)}</i>`);
+  return lines.join('\n');
+}
+
 /**
  * Daily nudge: orders whose day has passed but that are still open. The same
  * people as the approval nudge, and deliberately without buttons: the fix
@@ -249,24 +267,11 @@ export async function notifyPendingApproval(
  */
 export async function notifyOverdueOrders(
   groupId: number,
-  overdue: { id: number; customerName: string; deliveryDate: string | null; status: string }[],
+  overdue: OverdueRow[],
   more: number
 ): Promise<{ sent: number; failed: number }> {
   const recipients = await getRecipientsByRole(groupId, ['baker']);
-  const total = overdue.length + more;
-
-  return sendToRecipients(recipients, (lang) => {
-    const title =
-      total === 1 ? t('notify.overdue_one', lang) : t('notify.overdue_many', lang).replace('{n}', String(total));
-    const lines = [`<b>⏰ ${title}</b>`, RULE];
-    for (const o of overdue) {
-      const when = o.deliveryDate ? formatWeekdayShort(o.deliveryDate) : t('delivery.asap', lang);
-      lines.push(`<b>#${o.id} ${esc(o.customerName)}</b> — ${when} · ${t(`status.${o.status}`, lang)}`);
-    }
-    if (more > 0) lines.push(``, `<i>${t('notify.and_more', lang)} ${more}</i>`);
-    lines.push(``, `<i>${t('notify.open_orders_tab', lang)}</i>`);
-    return lines.join('\n');
-  });
+  return sendToRecipients(recipients, (lang) => overdueText(overdue, more, lang));
 }
 
 /**
@@ -526,8 +531,9 @@ export async function notifyMemberJoined(
 export async function sendMorningSummary(
   groupId: number,
   bake: {
-    today: { customerName: string; breadTypeName: string; quantity: number }[];
-    /** Open בהקדם lines when they are kept apart from today; empty when the switch has them inside today. */
+    /** Everything baking today; an answered בהקדם order's lines carry `isAsap` and are tagged. */
+    today: { customerName: string; breadTypeName: string; quantity: number; isAsap?: boolean }[];
+    /** The lines of בהקדם orders nobody has answered yet, kept apart from today. */
     asap: { customerName: string; breadTypeName: string; quantity: number }[];
     recipeBlock?: string;
   }
@@ -546,7 +552,7 @@ export async function sendMorningSummary(
           byType[o.breadTypeName] = { customers: [], total: 0 };
         }
         byType[o.breadTypeName].customers.push(
-          `${esc(o.customerName)} (${o.quantity})`
+          `${esc(o.customerName)} (${o.quantity})${o.isAsap ? ` · ${t('delivery.asap', lang)}` : ''}`
         );
         byType[o.breadTypeName].total += o.quantity;
       }

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   orders,
@@ -17,18 +17,22 @@ import { loadHomeMade } from '@/lib/ingredient-costs';
 import { priceKey, type HomeMadeSettings } from '@/lib/cost';
 import { KIND_DISPLAY_ORDER, type ScaledRecipe } from '@/lib/recipe';
 import { formatWeekdayShort } from '@/lib/date-utils';
-import { getOrderDisplay, openUndated, todayCondition, undatedFirst } from '@/lib/asap';
+import { asapFirst, bakeDay, bakeDayText, bakesOn, unansweredAsap } from '@/lib/asap';
 
 /**
  * The Telegram texts that list a day's orders: /today, /week and the morning
  * baking message. The bot route and the morning cron are thin callers, so the
- * בהקדם placement switch (src/lib/asap.ts) is applied here once.
+ * baking day (src/lib/asap.ts) is applied here once: a day holds every order
+ * baking on it, dated or a בהקדם order answered for it, and the בהקדם orders
+ * nobody has answered yet stay in a block of their own.
  */
 
 export interface BakeLine {
   customerName: string;
   breadTypeName: string;
   quantity: number;
+  /** An answered בהקדם order: the morning message tags it. */
+  isAsap?: boolean;
 }
 
 type ItemsMap = Record<number, { breadTypeName: string; quantity: number }[]>;
@@ -81,6 +85,10 @@ interface DigestOrder {
   id: number;
   status: string;
   deliveryDate: string | null;
+  /** The day it bakes (delivery date, or mixing day + 1); null while a בהקדם order is unanswered. */
+  bakeDay?: string | null;
+  /** A בהקדם order that has a baking day: tagged in the day's lines. Unanswered ones sit in their own block. */
+  isAsap?: boolean;
   customerName: string;
   notes?: string | null;
 }
@@ -88,8 +96,8 @@ interface DigestOrder {
 const loafCount = (rows: DigestOrder[], itemsMap: ItemsMap) =>
   rows.reduce((s, o) => s + (itemsMap[o.id] ?? []).reduce((ss, i) => ss + i.quantity, 0), 0);
 
-/** The undated open orders of a bakery, oldest first. */
-function loadOpenUndated(groupId: number): Promise<DigestOrder[]> {
+/** The בהקדם orders still waiting for a mixing day, oldest first. */
+function loadUnansweredAsap(groupId: number): Promise<DigestOrder[]> {
   return db
     .select({
       id: orders.id,
@@ -100,30 +108,29 @@ function loadOpenUndated(groupId: number): Promise<DigestOrder[]> {
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(eq(orders.groupId, groupId), openUndated()))
+    .where(and(eq(orders.groupId, groupId), unansweredAsap()))
     .orderBy(asc(orders.id));
 }
 
 /** The /today reply (HTML), or null when there is nothing today and nothing בהקדם. */
 export async function todayDigestText(groupId: number, today: string, lang: Lang): Promise<string | null> {
-  const { asapInToday } = await getOrderDisplay(groupId);
-
   const todayOrders: DigestOrder[] = await db
     .select({
       id: orders.id,
       status: orders.status,
       deliveryDate: orders.deliveryDate,
+      isAsap: sql<boolean>`${orders.deliveryType} = 'asap'`,
       customerName: customers.name,
       notes: orders.notes,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(eq(orders.groupId, groupId), todayCondition(today, asapInToday), ne(orders.status, 'cancelled')))
-    // Undated rows first, oldest first; dated rows keep the customer-name order.
-    .orderBy(undatedFirst, sql`(case when ${orders.deliveryDate} is null then ${orders.id} end) asc`, asc(customers.name));
+    .where(and(eq(orders.groupId, groupId), bakesOn(today), ne(orders.status, 'cancelled')))
+    // בהקדם rows first, oldest first; the others keep the customer-name order.
+    .orderBy(asc(asapFirst), sql`(case when ${orders.deliveryType} = 'asap' then ${orders.id} end) asc`, asc(customers.name), asc(orders.id));
 
-  // With the switch on they are already in today's rows.
-  const asapOrders = asapInToday ? [] : await loadOpenUndated(groupId);
+  // Not answered yet: no baking day, so not in today's rows.
+  const asapOrders = await loadUnansweredAsap(groupId);
 
   if (todayOrders.length === 0 && asapOrders.length === 0) return null;
 
@@ -135,7 +142,7 @@ export async function todayDigestText(groupId: number, today: string, lang: Lang
     // make Telegram reject the whole digest, and the catch only warns.
     const summary = items.map((i) => `${i.quantity} ${escapeHtml(i.breadTypeName)}`).join(', ');
     const statusEmoji = o.status === 'ready' ? '✅' : o.status === 'baking' ? '🔥' : '⏳';
-    const tag = asapInToday && o.deliveryDate === null ? ` · ${t('delivery.asap', lang)}` : '';
+    const tag = o.isAsap ? ` · ${t('delivery.asap', lang)}` : '';
     const out = [`${statusEmoji} ${escapeHtml(o.customerName)} — ${summary}${tag}`];
     if (o.notes) out.push(`   💬 ${escapeHtml(o.notes)}`);
     return out;
@@ -173,12 +180,12 @@ export async function weekDigestText(
   weekEnd: string,
   lang: Lang
 ): Promise<string | null> {
-  const { asapInToday } = await getOrderDisplay(groupId);
-
   const weekOrders: DigestOrder[] = await db
     .select({
       id: orders.id,
       deliveryDate: orders.deliveryDate,
+      bakeDay: bakeDayText,
+      isAsap: sql<boolean>`${orders.deliveryType} = 'asap'`,
       status: orders.status,
       customerName: customers.name,
     })
@@ -187,29 +194,25 @@ export async function weekDigestText(
     .where(
       and(
         eq(orders.groupId, groupId),
-        gte(orders.deliveryDate, today),
-        lte(orders.deliveryDate, weekEnd),
+        sql`${bakeDay} >= ${today}::date`,
+        sql`${bakeDay} <= ${weekEnd}::date`,
         ne(orders.status, 'cancelled')
       )
     )
-    .orderBy(asc(orders.deliveryDate), asc(customers.name));
-  const asapOrders = await loadOpenUndated(groupId);
+    .orderBy(asc(bakeDay), asc(asapFirst), asc(customers.name), asc(orders.id));
+  const asapOrders = await loadUnansweredAsap(groupId);
 
   if (weekOrders.length === 0 && asapOrders.length === 0) return null;
 
-  // Buckets in reading order. Off: בהקדם is a bucket of its own, first.
-  // On: those orders lead today's bucket, which then exists even when
-  // nothing is dated today.
+  // Buckets in reading order: the unanswered בהקדם orders in a bucket of their
+  // own, first, then one per baking day.
   const buckets: { heading: string; rows: DigestOrder[] }[] = [];
   const todayHeading = `${t('dash.today', lang)} · ${formatWeekdayShort(today)}`;
-  if (asapOrders.length > 0 && !asapInToday) {
+  if (asapOrders.length > 0) {
     buckets.push({ heading: t('delivery.asap', lang), rows: asapOrders });
   }
-  if (asapInToday && asapOrders.length > 0) {
-    buckets.push({ heading: todayHeading, rows: [...asapOrders] });
-  }
   for (const o of weekOrders) {
-    const heading = o.deliveryDate === today ? todayHeading : formatWeekdayShort(o.deliveryDate!);
+    const heading = o.bakeDay === today ? todayHeading : formatWeekdayShort(o.bakeDay!);
     const last = buckets[buckets.length - 1];
     if (last && last.heading === heading) last.rows.push(o);
     else buckets.push({ heading, rows: [o] });
@@ -223,56 +226,58 @@ export async function weekDigestText(
     for (const o of b.rows) {
       const items = itemsMap[o.id] || [];
       const summary = items.map((i) => `${i.quantity} ${escapeHtml(i.breadTypeName)}`).join(', ');
-      const tag = asapInToday && o.deliveryDate === null ? ` · ${t('delivery.asap', lang)}` : '';
+      const tag = o.isAsap ? ` · ${t('delivery.asap', lang)}` : '';
       out.push(`  • ${escapeHtml(o.customerName)} — ${summary}${tag}`);
     }
     out.push('');
   }
 
-  // Mixing weights cover dated orders; the undated ones count only when they are part of today.
-  const recipeIds = [...(asapInToday ? asapOrders : []), ...weekOrders].map((o) => o.id);
-  const recipeBlock = await buildRecipeBlockForOrders(recipeIds);
+  // Mixing weights cover every order with a baking day; the unanswered ones have none yet.
+  const recipeBlock = await buildRecipeBlockForOrders(weekOrders.map((o) => o.id));
   if (recipeBlock) out.push(recipeBlock);
 
   return out.join('\n');
 }
 
 /** Bake lines for orders, one per order item. */
-async function bakeLines(rows: { id: number; customerName: string }[]): Promise<BakeLine[]> {
+async function bakeLines(rows: { id: number; customerName: string; isAsap?: boolean }[]): Promise<BakeLine[]> {
   const itemsMap = await getOrderItemsSummaries(rows.map((o) => o.id));
   const lines: BakeLine[] = [];
   for (const o of rows) {
     for (const item of itemsMap[o.id] ?? []) {
-      lines.push({ customerName: o.customerName, breadTypeName: item.breadTypeName, quantity: item.quantity });
+      lines.push({
+        customerName: o.customerName,
+        breadTypeName: item.breadTypeName,
+        quantity: item.quantity,
+        ...(o.isAsap ? { isAsap: true } : {}),
+      });
     }
   }
   return lines;
 }
 
 /**
- * The morning bake: today's lines (with the בהקדם ones when the switch is on),
- * the separate בהקדם lines (off), and today's recipe block. Null when both are
- * empty.
+ * The morning bake: the lines of everything baking today (answered בהקדם
+ * orders first), the separate lines of the unanswered בהקדם orders, and
+ * today's recipe block. Null when both are empty.
  */
 export async function morningBake(
   groupId: number,
   today: string
 ): Promise<{ today: BakeLine[]; asap: BakeLine[]; recipeBlock?: string } | null> {
-  const { asapInToday } = await getOrderDisplay(groupId);
-
   const todayOrders = await db
-    .select({ id: orders.id, customerName: customers.name })
+    .select({ id: orders.id, customerName: customers.name, isAsap: sql<boolean>`${orders.deliveryType} = 'asap'` })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
     .where(
       and(
         eq(orders.groupId, groupId),
-        todayCondition(today, asapInToday),
+        bakesOn(today),
         stillToBake()
       )
     )
-    .orderBy(undatedFirst, asc(orders.id));
-  const asapOrders = asapInToday ? [] : await loadOpenUndated(groupId);
+    .orderBy(asc(asapFirst), asc(orders.id));
+  const asapOrders = await loadUnansweredAsap(groupId);
 
   const todayLines = await bakeLines(todayOrders);
   const asapLines = await bakeLines(asapOrders);
@@ -371,8 +376,9 @@ export async function bakeForOrders(
 
 /**
  * Tomorrow's bake for the day-before prep reminder: bread lines and how much of
- * each starter and tangzhong to prepare. Only orders dated that day; undated
- * (בהקדם) ones stay in the morning message. Null when nothing is ordered.
+ * each starter and tangzhong to prepare. Everything baking that day: dated
+ * orders and בהקדם orders answered for it. Unanswered בהקדם orders are asked
+ * about instead (src/lib/asap-question.ts). Null when nothing is ordered.
  */
 export async function prepBake(
   groupId: number,
@@ -382,7 +388,7 @@ export async function prepBake(
     .select({ id: orders.id, customerName: customers.name })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(eq(orders.groupId, groupId), eq(orders.deliveryDate, tomorrow), stillToBake()))
+    .where(and(eq(orders.groupId, groupId), bakesOn(tomorrow), stillToBake()))
     .orderBy(asc(orders.id));
 
   return bakeForOrders(groupId, rows);

@@ -10,6 +10,7 @@ import {
 } from '@/db/schema';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { addDaysStr, israelDateStr, todayStr } from './date-utils';
+import { bakeDay, bakeDayText } from './asap';
 import { israelDay } from '@/db/israel-day';
 import { formatStaffItemLabel } from './order-display';
 import { orderPaymentState } from './order-payments';
@@ -76,23 +77,29 @@ export async function sendPendingApprovalNudge(groupId: number): Promise<NudgeRe
   return { total: rows.length, shown: shown.length, sent, failed };
 }
 
-/**
- * Orders whose day has passed but that were never marked delivered or
- * cancelled. No day view shows a past day, so this is where they surface.
- * Oldest first, as in the Orders tab. Returns null when there are none.
- */
-export async function sendOverdueNudge(groupId: number): Promise<NudgeResult | null> {
-  const rows = await db
+/** The overdue orders, oldest baking day first, with whether each is a בהקדם order. */
+export function loadOverdueRows(groupId: number, today: string) {
+  return db
     .select({
       id: orders.id,
       customerName: customers.name,
-      deliveryDate: orders.deliveryDate,
+      bakeDay: bakeDayText,
+      isAsap: sql<boolean>`${orders.deliveryType} = 'asap'`,
       status: orders.status,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(eq(orders.groupId, groupId), overdue(todayStr())))
-    .orderBy(asc(orders.deliveryDate), asc(orders.id));
+    .where(and(eq(orders.groupId, groupId), overdue(today)))
+    .orderBy(asc(bakeDay), asc(orders.id));
+}
+
+/**
+ * Orders whose baking day has passed but that were never marked delivered or
+ * cancelled. No day view shows a past day, so this is where they surface.
+ * Oldest baking day first, as in the Orders tab. Returns null when there are none.
+ */
+export async function sendOverdueNudge(groupId: number): Promise<NudgeResult | null> {
+  const rows = await loadOverdueRows(groupId, todayStr());
 
   if (rows.length === 0) return null;
 
