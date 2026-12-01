@@ -9,12 +9,12 @@ import {
   breadAdditions,
   orderItemAdditions,
 } from '@/db/schema';
-import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
 import { format, parseISO, isValid } from 'date-fns';
 import { he } from 'date-fns/locale/he';
 import { addDaysStr, todayStr } from './date-utils';
 import { israelDay } from '@/db/israel-day';
-import { todayCondition, undatedFirst } from './asap';
+import { asapFirst, bakeDay, bakeDayText, bakesOn, unansweredAsap } from './asap';
 import { formatStaffItemLabel } from './order-display';
 import { calculateOrderTotal, orderPaymentsTotals } from './order-payments';
 import { aggregateRecipesForOrders } from './order-recipe';
@@ -45,6 +45,10 @@ export interface PrintOrder {
   customerName: string;
   phone: string | null;
   deliveryDate: string | null;
+  /** The day it is baked: the delivery date, else the day after its mixing day; null for a בהקדם order not answered yet. */
+  bakeDay: string | null;
+  /** A בהקדם order (answered or not), so its sheet shows the badge. */
+  isAsap: boolean;
   isDelivery: boolean;
   address: string | null;
   notes: string | null;
@@ -137,14 +141,14 @@ export function headingFor(date: string | null): string {
 export async function buildPrintSheet(
   groupId: number,
   date: string | null,
-  opts: { withUndated?: boolean; undatedOnly?: boolean } = {}
+  opts: { unansweredOnly?: boolean } = {}
 ): Promise<PrintSheet> {
-  // A dated sheet keeps delivered orders — printing yesterday is how you check
-  // what went out. The active view is the opposite: only what's still open.
-  // `withUndated` (today, when בהקדם orders count as part of it) adds the open
-  // orders with no date to a dated sheet; `undatedOnly` (date null) is the
-  // separate בהקדם sheet of just those. Which one a screen asks for is the
-  // bakery's switch (src/lib/asap.ts); this builder never reads it.
+  // A dated sheet is the orders baked that day (src/lib/asap.ts: an answered
+  // בהקדם order sits on its baking day, first) and keeps delivered orders —
+  // printing yesterday is how you check what went out. Without a date it is
+  // the open orders: all of them (the active view), or with `unansweredOnly`
+  // just the בהקדם orders nobody has given a mixing day yet, the sheet that
+  // has no day of its own.
   const open = notInArray(orders.status, ['delivered', 'cancelled']);
   const rows = await db
     .select({
@@ -154,6 +158,8 @@ export async function buildPrintSheet(
       address: customers.address,
       city: customers.city,
       deliveryDate: orders.deliveryDate,
+      bakeDay: bakeDayText,
+      isAsap: sql<boolean>`${orders.deliveryType} = 'asap'`,
       isDelivery: orders.isDelivery,
       notes: orders.notes,
       status: orders.status,
@@ -163,23 +169,21 @@ export async function buildPrintSheet(
     .innerJoin(customers, eq(orders.customerId, customers.id))
     .where(
       date
-        ? and(
-            eq(orders.groupId, groupId),
-            opts.withUndated ? todayCondition(date, true) : eq(orders.deliveryDate, date),
-            ne(orders.status, 'cancelled')
-          )
-        : and(eq(orders.groupId, groupId), open, opts.undatedOnly ? isNull(orders.deliveryDate) : undefined)
+        ? and(eq(orders.groupId, groupId), bakesOn(date), ne(orders.status, 'cancelled'))
+        : opts.unansweredOnly
+          ? and(eq(orders.groupId, groupId), unansweredAsap())
+          : and(eq(orders.groupId, groupId), open)
     )
-    // ASAP orders carry no date; on the active sheet they're the most urgent
-    // thing on it, so they lead rather than sink to the bottom. On a sheet
-    // that takes them in (or holds only them) they come first, oldest first by
-    // order number; every dated row on a dated sheet shares one date, so the
-    // id order among them is unchanged.
+    // A dated sheet shares one baking day, so the answered בהקדם orders come
+    // first and the rest follow by order number. The active view puts the
+    // unanswered ones first (the most urgent: nobody has planned them), then
+    // goes by baking day, an order with none sorting by the day it was made.
     .orderBy(
-      ...(opts.withUndated || opts.undatedOnly
-        ? [undatedFirst, asc(orders.id)]
+      ...(date || opts.unansweredOnly
+        ? [asapFirst, asc(orders.id)]
         : [
-            sql`coalesce(${orders.deliveryDate}, ${israelDay(orders.createdAt)}) asc nulls first`,
+            sql`not (${unansweredAsap()})`,
+            sql`coalesce(${bakeDay}, ${israelDay(orders.createdAt)})`,
             asc(orders.id),
           ])
     );
@@ -265,6 +269,8 @@ export async function buildPrintSheet(
     customerName: r.customerName,
     phone: phoneByCustomer.get(r.customerId) ?? null,
     deliveryDate: r.deliveryDate,
+    bakeDay: r.bakeDay,
+    isAsap: r.isAsap,
     isDelivery: r.isDelivery,
     address: r.isDelivery ? [r.address, r.city].filter(Boolean).join(', ') || null : r.city,
     notes: r.notes,

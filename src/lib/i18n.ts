@@ -472,7 +472,7 @@ const translations: Record<string, string> = {
   'baker.hide_recipe': 'הסתר מתכון',
   'baker.by_size': 'לפי גודל',
   'baker.recipe_block_title': 'מתכון להיום',
-  'baker.asap_hint': 'בלי משקלי לישה: להזמנות בהקדם אין יום אפייה קבוע.',
+  'baker.asap_hint': 'בלי משקלי לישה: עוד לא נקבע מתי מכינים אותן.',
 
   // Recurring
   'orders.recurring': 'חוזר',
@@ -936,7 +936,10 @@ const translations: Record<string, string> = {
   'kitchen.show_recipe_hint': 'משקלי הלישה של כל יום במסך המטבח. ספירת הכיכרות והשקיות מוצגות תמיד.',
   'kitchen.today': 'היום',
   'kitchen.tomorrow': 'מחר',
-  'kitchen.no_orders_today': 'אין הזמנות להיום',
+  'kitchen.day_after': 'מחרתיים',
+  'kitchen.in_days': 'בעוד {n} ימים',
+  'kitchen.asap_unset': 'עוד לא נקבע מתי',
+  'kitchen.nothing_coming': 'אין הזמנות בקרוב',
   'kitchen.orders_one': 'הזמנה אחת',
   'kitchen.orders_many': '{n} הזמנות',
   'kitchen.items_one': 'פריט אחד',

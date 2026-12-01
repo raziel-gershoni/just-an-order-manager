@@ -231,6 +231,15 @@ body { background: #EFEBE2; }
 
 .who { display: flex; align-items: baseline; gap: 10px; margin-bottom: 5px; }
 .who h3 { font-size: 16px; font-weight: 800; margin: 0; }
+/* A בהקדם order: a filled stamp (solid, so a mono printer still shows it) and a
+   stamp-coloured edge on its stub side, so the row reads as "not on a set day". */
+.asap-badge {
+  flex: none; align-self: center;
+  font-size: 10.5px; font-weight: 800; line-height: 1.5;
+  padding: 0 7px; border-radius: 4px;
+  background: var(--stamp); color: var(--on-stamp, #F4EEDD);
+}
+.asap-order { border-inline-start: 4px solid var(--stamp); }
 .money { margin-inline-start: auto; display: flex; align-items: center; gap: 7px; }
 .sum {
   font-family: var(--font-jetbrains), ui-monospace, monospace;

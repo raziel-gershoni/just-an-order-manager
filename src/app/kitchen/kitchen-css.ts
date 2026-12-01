@@ -115,6 +115,7 @@ body {
 .kitchen .gram { font-size: 19px; min-width: 74px; }
 .kitchen .recipe-foot { font-size: 15px; margin-top: 6px; }
 .kitchen .caveat { font-size: 15px; }
+.kitchen .asap-unset { margin-top: 12px; font-size: 18px; }
 
 .kitchen .orders { margin-top: 22px; }
 .kitchen .order { border-radius: 8px; margin-bottom: 12px; }
@@ -124,6 +125,8 @@ body {
 .kitchen .body { padding: 10px 12px 12px; }
 .kitchen .who { flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
 .kitchen .who h3 { font-size: 22px; }
+.kitchen .asap-badge { font-size: 15px; padding: 1px 10px; }
+.kitchen .asap-order { border-inline-start-width: 6px; }
 .kitchen .sum { font-size: 20px; }
 .kitchen .pay { font-size: 13px; padding: 2px 8px; }
 .kitchen .meta { font-size: 16px; margin-top: 8px; }

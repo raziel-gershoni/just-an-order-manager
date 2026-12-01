@@ -1,11 +1,12 @@
 import { unstable_cache } from 'next/cache';
-import { and, asc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { db } from '@/db';
 import { orders } from '@/db/schema';
 import { buildPrintSheet, headingFor, type PrintSheet } from './print-sheet';
 import { t } from './i18n';
 import { addDaysStr, israelTodayStr } from './date-utils';
-import { getOrderDisplay } from './asap';
+import { bakeDay, bakeDayText, getOrderDisplay } from './asap';
 import { awaitingApproval, overdue } from './order-attention';
 import { DATA_TAG } from './cache-tags';
 import { cacheEpoch, SAFETY_REVALIDATE_SECONDS } from './kitchen-screen';
@@ -18,17 +19,17 @@ export type { KitchenBreadSteps };
 /**
  * What the kitchen screen shows: the print sheet of every coming day, built by
  * buildPrintSheet itself so the screen and a printout can never disagree.
- * Today first (always, even empty, so tomorrow can't pass for today), then
- * every later day that has orders. Past days are left out; open orders still
- * on one are only counted (`overdue`), and so are the orders nobody approved
- * yet (`awaitingApproval`), so the screen can point to the app.
+ * One card per baking day from today on that has orders, dated or answered
+ * (a בהקדם order with a mixing day sits on its baking day, first, with a
+ * badge); a day with no orders gets none, today included. The בהקדם orders
+ * nobody has answered yet keep a card of their own before the days, with no
+ * mixing weights. Past days are left out; open orders still on one are only
+ * counted (`overdue`), and so are the orders nobody approved yet
+ * (`awaitingApproval`), so the screen can point to the app.
  *
- * Where the open בהקדם orders go follows the bakery's switch
- * (src/lib/asap.ts): inside today's sheet, first, or a card of their own
- * before it, with no mixing weights. The recipe switch rides along as
- * `showRecipe` so the screen can hide the לישה section. The coming Shabbat and
- * Yom Tov stretches ride along too (`shabbat`); the screen picks the active
- * one by its own clock.
+ * The recipe switch rides along as `showRecipe` so the screen can hide the
+ * לישה section. The coming Shabbat and Yom Tov stretches ride along too
+ * (`shabbat`); the screen picks the active one by its own clock.
  */
 
 export type KitchenDayKind = 'asap' | 'today' | 'tomorrow' | 'later';
@@ -56,12 +57,18 @@ export interface KitchenData {
   shabbat: KitchenShabbat | null;
 }
 
-function dayTitle(kind: KitchenDayKind, date: string | null): string {
+/** How far off a day is: היום / מחר / מחרתיים / בעוד N ימים. Takes both days, so it never reads the device clock. */
+export function relativeDayLabel(date: string, today: string): string {
+  const n = differenceInCalendarDays(parseISO(date), parseISO(today));
+  if (n <= 0) return t('kitchen.today');
+  if (n === 1) return t('kitchen.tomorrow');
+  if (n === 2) return t('kitchen.day_after');
+  return t('kitchen.in_days').replace('{n}', String(n));
+}
+
+function dayTitle(kind: KitchenDayKind, date: string | null, today: string): string {
   if (kind === 'asap' || !date) return t('delivery.asap');
-  const heading = headingFor(date);
-  if (kind === 'today') return `${t('kitchen.today')} · ${heading}`;
-  if (kind === 'tomorrow') return `${t('kitchen.tomorrow')} · ${heading}`;
-  return heading;
+  return `${relativeDayLabel(date, today)} · ${headingFor(date)}`;
 }
 
 async function countAttention(groupId: number, today: string): Promise<{ overdue: number; awaitingApproval: number }> {
@@ -76,33 +83,33 @@ async function countAttention(groupId: number, today: string): Promise<{ overdue
 }
 
 export async function loadKitchenData(groupId: number, today: string): Promise<KitchenData> {
-  // Read on every build, so a flip of the switch shows on the next one.
   const display = await getOrderDisplay(groupId);
   const shabbatTimes = await readShabbatTimes(groupId);
-  const dated = await db
-    .selectDistinct({ date: orders.deliveryDate })
+  // Ordered by the text form: a DISTINCT query may only sort by what it selects.
+  const baking = await db
+    .selectDistinct({ date: bakeDayText })
     .from(orders)
-    .where(and(eq(orders.groupId, groupId), gte(orders.deliveryDate, today), ne(orders.status, 'cancelled')))
-    .orderBy(asc(orders.deliveryDate));
-  const dates = [today, ...dated.map((r) => r.date).filter((d): d is string => !!d && d !== today)];
+    .where(and(eq(orders.groupId, groupId), sql`${bakeDay} >= ${today}::date`, ne(orders.status, 'cancelled')))
+    .orderBy(bakeDayText);
+  const dates = baking.map((r) => r.date).filter((d): d is string => !!d);
   const tomorrow = addDaysStr(today, 1);
 
   const [attention, asapSheet, ...sheets] = await Promise.all([
     countAttention(groupId, today),
-    display.asapInToday ? null : buildPrintSheet(groupId, null, { undatedOnly: true }),
-    ...dates.map((d) => buildPrintSheet(groupId, d, { withUndated: display.asapInToday && d === today })),
+    buildPrintSheet(groupId, null, { unansweredOnly: true }),
+    ...dates.map((d) => buildPrintSheet(groupId, d)),
   ]);
 
-  const showAsap = !!asapSheet && asapSheet.orders.length > 0;
+  const showAsap = asapSheet.orders.length > 0;
   const stepsPerSheet = await stepsForSheets(groupId, showAsap ? [asapSheet, ...sheets] : sheets);
   const asapSteps = showAsap ? stepsPerSheet.shift()! : [];
 
   const days = dates.map((date, i): KitchenDay => {
     const kind: KitchenDayKind = date === today ? 'today' : date === tomorrow ? 'tomorrow' : 'later';
-    return { key: date, kind, date, title: dayTitle(kind, date), sheet: sheets[i], steps: stepsPerSheet[i] };
+    return { key: date, kind, date, title: dayTitle(kind, date, today), sheet: sheets[i], steps: stepsPerSheet[i] };
   });
   if (showAsap) {
-    days.unshift({ key: 'asap', kind: 'asap', date: null, title: dayTitle('asap', null), sheet: asapSheet, steps: asapSteps });
+    days.unshift({ key: 'asap', kind: 'asap', date: null, title: dayTitle('asap', null, today), sheet: asapSheet, steps: asapSteps });
   }
   return { today, builtAt: new Date().toISOString(), showRecipe: display.kitchenShowRecipe, days, ...attention, shabbat: kitchenShabbat(shabbatTimes, today) };
 }

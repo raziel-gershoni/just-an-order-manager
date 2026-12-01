@@ -120,18 +120,17 @@ export function BakeSection({ sheet, idPrefix = '' }: { sheet: PrintSheet; idPre
 export function OrderBlock({ order, showDate }: { order: PrintOrder; showDate: boolean }) {
   const stamp = STATUS_STAMP[order.status];
   const where = order.isDelivery ? 'משלוח' : 'איסוף';
-  const when = showDate
-    ? order.deliveryDate
-      ? formatWeekdayShort(order.deliveryDate)
-      : t('delivery.asap')
-    : null;
+  // A בהקדם order says so with its badge, so the meta line only names the day:
+  // its baking day once answered, nothing while it has none.
+  const day = order.deliveryDate ?? order.bakeDay;
+  const when = showDate ? (day ? formatWeekdayShort(day) : order.isAsap ? null : t('delivery.asap')) : null;
   // Everything except the phone, which has to be bidi-isolated: an LTR number
   // dropped into an RTL line reorders, and "+972-50-123-4567" prints as
   // "50-123-4567 972+" — a number nobody can dial.
   const meta = [when, where, order.address].filter(Boolean).join(' · ');
 
   return (
-    <article className="order">
+    <article className={order.isAsap ? 'order asap-order' : 'order'}>
       {/* The stub: id, and the box a pencil ticks when the bag is packed. */}
       <div className="stub" aria-hidden="true">
         <span className="no">№</span>
@@ -142,6 +141,7 @@ export function OrderBlock({ order, showDate }: { order: PrintOrder; showDate: b
       <div className="body">
         <div className="who">
           <h3>{order.customerName}</h3>
+          {order.isAsap && <span className="asap-badge">{t('delivery.asap')}</span>}
           <span className="money">
             {/* Unpaid shows what is left to collect, so an order paid partly in
                 advance doesn't send the driver after the whole total again. */}

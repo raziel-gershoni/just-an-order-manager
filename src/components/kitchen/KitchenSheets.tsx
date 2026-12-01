@@ -18,23 +18,17 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
           {count(sheet.totalLoaves, 'kitchen.items_one', 'kitchen.items_many')}
         </span>
       </header>
-      {sheet.orders.length === 0 ? (
-        <p className="empty">{t('kitchen.no_orders_today')}</p>
-      ) : (
-        <>
-          <KitchenSteps breads={day.steps} idPrefix={prefix} />
-          {showRecipe && <MixSection sheet={sheet} idPrefix={prefix} />}
-          <BakeSection sheet={sheet} idPrefix={prefix} />
-          <section className="orders" aria-label={day.title}>
-            {/* Every order here is on this day except the בהקדם ones (their own card,
-                or first in today), so only those say when (an undated order's date
-                reads בהקדם). */}
-            {sheet.orders.map((o) => (
-              <OrderBlock key={o.id} order={o} showDate={!o.deliveryDate} />
-            ))}
-          </section>
-        </>
-      )}
+      {day.kind === 'asap' && <p className="caveat asap-unset">{t('kitchen.asap_unset')}</p>}
+      <KitchenSteps breads={day.steps} idPrefix={prefix} />
+      {showRecipe && <MixSection sheet={sheet} idPrefix={prefix} />}
+      <BakeSection sheet={sheet} idPrefix={prefix} />
+      <section className="orders" aria-label={day.title}>
+        {/* Every order here bakes on this day (or has none yet, on the בהקדם card), so no
+            row repeats a date; the בהקדם ones carry their badge. */}
+        {sheet.orders.map((o) => (
+          <OrderBlock key={o.id} order={o} showDate={false} />
+        ))}
+      </section>
     </section>
   );
 }
@@ -42,6 +36,7 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
 export function KitchenSheets({ data }: { data: KitchenData }) {
   return (
     <main className="kitchen">
+      {data.days.length === 0 && <p className="empty">{t('kitchen.nothing_coming')}</p>}
       {data.days.map((day) => (
         <DaySheet key={day.key} day={day} showRecipe={data.showRecipe} />
       ))}

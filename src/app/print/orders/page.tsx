@@ -1,6 +1,5 @@
 import { verifyExportToken } from '@/lib/export-token';
 import { buildPrintSheet, resolveRange, type PrintPreset, type PrintSheet } from '@/lib/print-sheet';
-import { getOrderDisplay } from '@/lib/asap';
 import { todayStr } from '@/lib/date-utils';
 import { t } from '@/lib/i18n';
 import { PrintButton } from '@/components/print/PrintButton';
@@ -23,7 +22,17 @@ const PRESET_LABELS: Record<PrintPreset, string> = {
  */
 const ORDERS_ONLY = 'orders';
 
-function Sheet({ sheet, heading, ordersOnly }: { sheet: PrintSheet; heading: string; ordersOnly: boolean }) {
+function Sheet({
+  sheet,
+  heading,
+  ordersOnly,
+  note,
+}: {
+  sheet: PrintSheet;
+  heading: string;
+  ordersOnly: boolean;
+  note?: string;
+}) {
   return (
     <main className="sheet">
       <header className="head">
@@ -38,6 +47,8 @@ function Sheet({ sheet, heading, ordersOnly }: { sheet: PrintSheet; heading: str
           </span>
         </div>
       </header>
+
+      {note && <p className="caveat">{note}</p>}
 
       {sheet.orders.length === 0 ? (
         <p className="empty">אין הזמנות לתאריך הזה.</p>
@@ -84,11 +95,11 @@ export default async function PrintOrdersPage({
   }
 
   const { date, preset } = resolveRange(d);
-  // The bakery's בהקדם switch only touches today's sheet: inside it, or a sheet of their own before it.
-  const display = date === todayStr() ? await getOrderDisplay(groupId) : null;
+  // Today's view puts the בהקדם orders nobody has given a mixing day yet on a sheet of their own, first;
+  // answered ones are on their baking day's sheet, with a badge.
   const asapSheet =
-    display && !display.asapInToday ? await buildPrintSheet(groupId, null, { undatedOnly: true }) : null;
-  const sheet = await buildPrintSheet(groupId, date, { withUndated: !!display?.asapInToday });
+    date === todayStr() ? await buildPrintSheet(groupId, null, { unansweredOnly: true }) : null;
+  const sheet = await buildPrintSheet(groupId, date);
   const href = (range: string, only = ordersOnly) =>
     `/print/orders?token=${token}&d=${range}${only ? `&v=${ORDERS_ONLY}` : ''}`;
 
@@ -132,7 +143,12 @@ export default async function PrintOrdersPage({
       </nav>
 
       {asapSheet && asapSheet.orders.length > 0 && (
-        <Sheet sheet={asapSheet} heading={t('delivery.asap')} ordersOnly={ordersOnly} />
+        <Sheet
+          sheet={asapSheet}
+          heading={t('delivery.asap')}
+          ordersOnly={ordersOnly}
+          note={t('kitchen.asap_unset')}
+        />
       )}
       <Sheet sheet={sheet} heading={sheet.heading} ordersOnly={ordersOnly} />
     </>
