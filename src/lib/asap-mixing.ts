@@ -6,6 +6,7 @@ import { isCalendarDay } from './order-schedule';
 import { mixingDayAllowed, restDays } from './rest-days';
 import { notifyMixingAnswered } from './notifications';
 import { refreshOrderButtonsAfterResponse } from './order-buttons';
+import { MIXING_PICK_DAYS } from './mixing-pick';
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -16,8 +17,7 @@ type OrderRow = typeof orders.$inferSelect;
  */
 export type MixingAnswer = 'mix' | 'bake' | 'clear' | string;
 
-/** How far ahead the order screen's picker may go. */
-export const MIXING_PICK_DAYS = 30;
+export { MIXING_PICK_DAYS };
 
 export type MixingResult =
   | { ok: true; order: OrderRow; mixingDay: string | null; confirmed: boolean }

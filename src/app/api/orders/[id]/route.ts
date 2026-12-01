@@ -14,6 +14,7 @@ import { orderPaymentsTotals, syncPrepaidFlag } from '@/lib/order-payments';
 import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
 import { refreshOrderButtonsAfterResponse } from '@/lib/order-buttons';
 import { askAsapQuestion } from '@/lib/asap-question';
+import { forbiddenMixingDays } from '@/lib/asap-mixing';
 
 function getOrderId(url: string): number {
   return Number(new URL(url).pathname.split('/').at(-1));
@@ -186,9 +187,16 @@ export const GET = withGroup(async (request, auth, groupId) => {
   const customerCity = isBaker ? null : order.customerCity;
   const customerDeliveryNotes = isBaker ? null : order.customerDeliveryNotes;
 
+  // The mixing days the picker greys out (no mixing on an eve); only an open,
+  // undated בהקדם order has a picker.
+  const hasMixingPicker =
+    order.deliveryType === 'asap' && order.deliveryDate === null && order.status !== 'delivered' && order.status !== 'cancelled';
+  const mixingForbidden = hasMixingPicker ? await forbiddenMixingDays(groupId, todayStr()) : [];
+
   return jsonResponse({
     order: {
       ...order,
+      mixingForbidden,
       customerAddress,
       customerCity,
       customerDeliveryNotes,

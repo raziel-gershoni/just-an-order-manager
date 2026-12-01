@@ -24,7 +24,6 @@ import { useRouter } from 'next/navigation';
 
 interface DashboardData {
   today: string;
-  asapInToday: boolean;
   todayOrders: {
     id: number;
     status: string;
@@ -33,6 +32,7 @@ interface DashboardData {
     isDelivery?: boolean;
     notes: string | null;
     deliveryDate: string | null;
+    mixingDay: string | null;
     customerName: string;
     totalQuantity: number;
     itemsSummary: string;
@@ -41,6 +41,7 @@ interface DashboardData {
   upcomingOrders: {
     id: number;
     deliveryDate: string | null;
+    mixingDay: string | null;
     status: string;
     isRecurring?: boolean;
     isDelivery?: boolean;
@@ -386,7 +387,7 @@ export default function Dashboard() {
       )}
 
       {/* Upcoming — each delivery date is its own section separator (no per-row date) */}
-      {groupByDeliveryDate(upcomingOrders, lang, { today: data?.today ?? '', asapInToday: data?.asapInToday ?? false, order: 'soonest' }).map((group) => (
+      {groupByDeliveryDate(upcomingOrders, lang, { today: data?.today ?? '', order: 'soonest' }).map((group) => (
         <div key={group.key}>
           <SectionHead label={group.label} loaves={group.loaves} />
           <section className="mx-4 overflow-hidden rounded-[8px] border border-border bg-card shadow-sm">

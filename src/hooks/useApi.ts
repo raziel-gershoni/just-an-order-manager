@@ -33,8 +33,12 @@ export function useApi() {
       const error = await res.json().catch(() => ({ error: res.statusText }));
       // The status rides along so a caller can tell "the server refused this,
       // and said why" from "the request never landed" — a 409 deserves its own
-      // sentence, a dropped connection does not.
-      throw Object.assign(new Error(error.error || 'Request failed'), { status: res.status });
+      // sentence, a dropped connection does not. A route that names its refusal
+      // with a `code` passes it on too, so a screen can say it in its own words.
+      throw Object.assign(new Error(error.error || 'Request failed'), {
+        status: res.status,
+        ...(typeof error.code === 'string' ? { code: error.code } : {}),
+      });
     }
 
     return res.json();

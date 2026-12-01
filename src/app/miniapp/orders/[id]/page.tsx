@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusFlow } from '@/components/orders/StatusFlow';
 import { formatDateRelative, formatDayMonth } from '@/lib/date-utils';
+import { MixingRow } from '@/components/orders/MixingRow';
 import { t as translate } from '@/lib/i18n';
 import { Calendar, Pencil, AlertTriangle, Repeat, ChefHat, Truck, Navigation, ChevronLeft, Undo2, Check, Wallet, CopyPlus } from 'lucide-react';
 import { ORDER_STATUS_REVERSALS } from '@/lib/constants';
@@ -80,6 +81,10 @@ interface OrderDetail {
   paidAmount: number;
   /** Open recurring orders only: where the next one lands, and any change saved for it. */
   nextOccurrence?: NextOccurrenceView | null;
+  /** An open בהקדם order: the day the dough is mixed (baking is the day after), who said so, and the days the picker greys out. */
+  mixingDay?: string | null;
+  mixingAnsweredBy?: string | null;
+  mixingForbidden?: string[];
 }
 
 /**
@@ -132,6 +137,7 @@ export default function OrderDetailPage() {
   const [showPriceEdit, setShowPriceEdit] = useState(false);
   const [priceInput, setPriceInput] = useState('');
   const [savingPrice, setSavingPrice] = useState(false);
+  const [savingMixing, setSavingMixing] = useState(false);
 
   const [showDeliveryPay, setShowDeliveryPay] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -215,6 +221,11 @@ export default function OrderDetailPage() {
     if (res.nextRecurringOrderId) setNextRecurringOrderId(res.nextRecurringOrderId);
     // A cancelled order's payment in advance becomes credit: it reads unpaid.
     setOrder((prev) => (prev ? { ...prev, status, ...(status === 'cancelled' ? { paid: false } : {}) } : prev));
+    // Marking an unanswered בהקדם order baking or ready answers its mixing day
+    // on the server; read it back so the row doesn't keep saying "not set".
+    if (order && order.deliveryType === 'asap' && !order.deliveryDate && !order.mixingDay && status !== 'delivered') {
+      void reloadMixing();
+    }
     if (status === 'delivered' && order) {
       refreshBalance(order.customerId);
       // Delivery writes the charge, best-effort: ask rather than assume. A
@@ -512,6 +523,46 @@ export default function OrderDetailPage() {
     void savePrice(override);
   }
 
+  /** Re-reads the order and takes only its mixing fields, so nothing else in flight is overwritten. */
+  async function reloadMixing(): Promise<boolean> {
+    try {
+      const { order: fresh } = await apiFetch<{ order: OrderDetail }>(`/orders/${id}`);
+      setOrder((prev) =>
+        prev
+          ? { ...prev, mixingDay: fresh.mixingDay, mixingAnsweredBy: fresh.mixingAnsweredBy, mixingForbidden: fresh.mixingForbidden }
+          : prev
+      );
+      return true;
+    } catch (err) {
+      console.warn(`[order] re-read of the mixing day of ${id} failed:`, err);
+      return false;
+    }
+  }
+
+  /** The picker's day or 'clear', saved at once. A refusal says why in the screen's own words and the order is read again. */
+  async function saveMixing(answer: string) {
+    if (savingMixing) return;
+    setSavingMixing(true);
+    try {
+      const res = await apiFetch<{ confirmed?: boolean }>(`/orders/${id}/mixing`, {
+        method: 'POST',
+        body: JSON.stringify({ answer }),
+      });
+      if (res.confirmed) setOrder((prev) => (prev ? { ...prev, status: 'confirmed' } : prev));
+      const saved = t(answer === 'clear' ? 'mixing.cleared' : 'mixing.saved');
+      toast.success(res.confirmed ? `${saved} · ${t('mixing.approved_too')}` : saved);
+    } catch (err) {
+      console.warn(`[order] mixing day of ${id} (${answer}) refused:`, err);
+      const code = (err as { code?: string }).code;
+      if (code === 'rest_day') toast.error(t('mixing.rest_day_mix'));
+      else if (code === 'out_of_range') toast.error(t('mixing.out_of_range'));
+      else if (code) toast.error(t('mixing.stale'));
+      else toast.error(friendlyError(err, t('orders.update_failed')));
+    }
+    if (!(await reloadMixing())) toast.error(t('orders.reload_failed'));
+    setSavingMixing(false);
+  }
+
   async function savePrice(override: string | null, dropPlannedBasket = false) {
     setPriceConflict(undefined);
     setSavingPrice(true);
@@ -593,6 +644,8 @@ export default function OrderDetailPage() {
   const nonDeliverActions = actions.filter((s) => s !== 'delivered');
   const canDeliver = actions.includes('delivered');
   const isOpen = order.status !== 'delivered' && order.status !== 'cancelled';
+  // An open בהקדם order with no date has no baking day until its mixing day is set.
+  const hasMixingRow = isOpen && order.deliveryType === 'asap' && !order.deliveryDate;
   // Only an open recurring order carries a next occurrence (the API sends null
   // otherwise), so a stopped repeat hides its waiting change with the row.
   const nextOcc = order.isRecurring && isOpen ? order.nextOccurrence ?? null : null;
@@ -700,6 +753,17 @@ export default function OrderDetailPage() {
                   : translate(`delivery.${order.deliveryType}`, lang)}
               </span>
             </div>
+            {hasMixingRow && (
+              <MixingRow
+                mixingDay={order.mixingDay ?? null}
+                answeredBy={order.mixingAnsweredBy ?? null}
+                forbidden={order.mixingForbidden ?? []}
+                canEdit={canEdit}
+                saving={savingMixing}
+                onPick={(day) => void saveMixing(day)}
+                onClear={() => void saveMixing('clear')}
+              />
+            )}
             {order.isRecurring && (
               <div className="space-y-2">
                 <div className="flex justify-between items-center">

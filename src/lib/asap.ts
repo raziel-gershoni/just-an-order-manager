@@ -1,7 +1,6 @@
 import { and, eq, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
 import { groups, orders } from '@/db/schema';
-import { addDaysStr } from '@/lib/date-utils';
 
 /**
  * Where בהקדם orders (open, no delivery date) appear. One switch per bakery
@@ -59,11 +58,9 @@ export function openUndated(): SQL {
 /** Ascending sort key that puts בהקדם orders first; follow it with asc(orders.id). */
 export const asapFirst: SQL = sql`${orders.deliveryType} <> 'asap'`;
 
-/** TS twin of `bakeDay`: the delivery date, else mixing day + 1, else null. */
-export function bakeDayOf(o: { deliveryDate: string | null; mixingDay?: string | null }): string | null {
-  if (o.deliveryDate) return o.deliveryDate;
-  return o.mixingDay ? addDaysStr(o.mixingDay, 1) : null;
-}
+// The TS twin of `bakeDay` lives in its own file because the mini-app's list
+// grouping (client code) needs it and this module reaches the database.
+export { bakeDayOf } from '@/lib/bake-day';
 
 /** Today's orders; with the switch on, the בהקדם ones too. Callers add their own status rules. */
 export function todayCondition(today: string, asapInToday: boolean): SQL {

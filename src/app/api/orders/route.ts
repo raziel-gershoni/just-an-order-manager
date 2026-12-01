@@ -6,7 +6,7 @@ import { eq, and, asc, desc, gte, lte, inArray, notInArray, sql } from 'drizzle-
 import { formatItemLine, formatItemLabel, formatStaffItemLabel } from '@/lib/order-display';
 import { z } from 'zod/v4';
 import { addDaysStr, resolveDeliveryDate, todayStr } from '@/lib/date-utils';
-import { getOrderDisplay } from '@/lib/asap';
+import { bakeDay } from '@/lib/asap';
 import { notifyNewOrder, notifyCustomerWhatsApp } from '@/lib/notifications';
 import { getNotifiablePhones } from '@/lib/customer-phones';
 import { priceOrderForWrite } from '@/lib/order-pricing';
@@ -35,14 +35,14 @@ export const GET = withGroup(async (request, _auth, groupId) => {
 
   // A list of open orders reads soonest first, the next one to bake on top.
   // Any list with finished orders in it (history, a customer's orders, the
-  // "all" tab) reads latest first; an ASAP order, which has no date, sits at
-  // the day it was written. Sorted oldest first, those lists opened on the
-  // first weeks of the business, and a client showing the first ten showed a
-  // regular's ten oldest orders.
+  // "all" tab) reads latest first; an ASAP order nobody has answered yet, which
+  // has no baking day, sits at the day it was written. Sorted oldest first,
+  // those lists opened on the first weeks of the business, and a client
+  // showing the first ten showed a regular's ten oldest orders.
   const openOnly = active === 'true' || (status != null && status !== 'delivered' && status !== 'cancelled');
   const ordering = openOnly
-    ? [asc(orders.deliveryDate), desc(orders.createdAt)]
-    : [sql`coalesce(${orders.deliveryDate}, ${israelDay(orders.createdAt)}) desc`, desc(orders.createdAt)];
+    ? [asc(bakeDay), desc(orders.createdAt), desc(orders.id)]
+    : [sql`coalesce(${bakeDay}, ${israelDay(orders.createdAt)}) desc`, desc(orders.createdAt), desc(orders.id)];
 
   // Get orders
   const orderRows = await db
@@ -50,6 +50,7 @@ export const GET = withGroup(async (request, _auth, groupId) => {
       id: orders.id,
       deliveryType: orders.deliveryType,
       deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       status: orders.status,
       paid: orders.paid,
       isRecurring: orders.isRecurring,
@@ -130,9 +131,8 @@ export const GET = withGroup(async (request, _auth, groupId) => {
     };
   });
 
-  // The grouped lists place בהקדם orders by the bakery's switch, against the server's day.
-  const { asapInToday } = await getOrderDisplay(groupId);
-  return jsonResponse({ orders: result, today: todayStr(), asapInToday });
+  // The grouped lists place orders by baking day, against the server's day.
+  return jsonResponse({ orders: result, today: todayStr() });
 });
 
 const itemSchema = z.object({

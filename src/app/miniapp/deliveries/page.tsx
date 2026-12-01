@@ -19,6 +19,8 @@ import { Banknote, Check, CircleCheck, Map as MapIcon, MessageCircle, MessageCir
 interface Delivery {
   id: number;
   deliveryDate: string | null;
+  /** A בהקדם order's answered mixing day; its baking day is the day after. */
+  mixingDay: string | null;
   status: string;
   paid: boolean;
   amount: number;
@@ -35,6 +37,7 @@ interface Delivery {
 interface NotReady {
   id: number;
   deliveryDate: string | null;
+  mixingDay: string | null;
   status: string;
   customerName: string;
   address: string | null;
@@ -178,7 +181,7 @@ export default function DeliveriesPage() {
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [notReady, setNotReady] = useState<NotReady[]>([]);
   // The server's day and the bakery's בהקדם switch, which place undated orders.
-  const [display, setDisplay] = useState<{ today: string; asapInToday: boolean }>({ today: '', asapInToday: false });
+  const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [route, setRoute] = useState<RouteAnswer | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<number | null>(null);
@@ -207,7 +210,7 @@ export default function DeliveriesPage() {
   const deliveredRef = useRef<Set<number>>(new Set());
 
   function loadList() {
-    return apiFetch<{ deliveries: Delivery[]; notReady: NotReady[]; today: string; asapInToday: boolean }>('/deliveries')
+    return apiFetch<{ deliveries: Delivery[]; notReady: NotReady[]; today: string }>('/deliveries')
       .then((r) => {
         // A stop delivered here whose payment failed is no longer on the
         // server's list, yet its card is the driver's only way to retry the
@@ -217,7 +220,7 @@ export default function DeliveriesPage() {
           ...prev.filter((x) => deliveredRef.current.has(x.id) && !r.deliveries.some((y) => y.id === x.id)),
         ]);
         setNotReady(r.notReady);
-        setDisplay({ today: r.today, asapInToday: r.asapInToday });
+        setDisplay({ today: r.today });
       })
       .catch((err) => {
         console.error('[deliveries] load failed:', err);

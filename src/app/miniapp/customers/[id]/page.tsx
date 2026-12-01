@@ -51,7 +51,7 @@ interface Customer {
   phones: CustomerPhone[];
   lastReminder: { occasion: string; status: string; sentAt: string } | null;
 }
-interface Order { id: number; deliveryDate: string | null; status: string; paid: boolean; isRecurring?: boolean; totalQuantity: number; itemsSummary: string; createdAt: string }
+interface Order { id: number; deliveryDate: string | null; mixingDay: string | null; status: string; paid: boolean; isRecurring?: boolean; totalQuantity: number; itemsSummary: string; createdAt: string }
 interface Payment { id: number; amount: string; type: string; description: string | null; createdAt: string }
 
 export default function CustomerDetailPage() {
@@ -69,7 +69,7 @@ export default function CustomerDetailPage() {
   const [balance, setBalance] = useState<string>('0');
   const [orders, setOrders] = useState<Order[]>([]);
   // The server's day and the bakery's בהקדם switch, which place undated orders.
-  const [display, setDisplay] = useState<{ today: string; asapInToday: boolean }>({ today: '', asapInToday: false });
+  const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -99,14 +99,14 @@ export default function CustomerDetailPage() {
     Promise.all([
       apiFetch<{ customer: Customer }>(`/customers/${id}`),
       apiFetch<{ balance: string }>(`/customers/${id}/balance`),
-      apiFetch<{ orders: Order[]; today: string; asapInToday: boolean }>(`/orders?customerId=${id}`),
+      apiFetch<{ orders: Order[]; today: string }>(`/orders?customerId=${id}`),
       apiFetch<{ payments: Payment[] }>(`/payments?customerId=${id}`),
     ])
       .then(([c, b, o, p]) => {
         setCustomer(c.customer);
         setBalance(b.balance);
         setOrders(o.orders);
-        setDisplay({ today: o.today, asapInToday: o.asapInToday });
+        setDisplay({ today: o.today });
         setPayments(p.payments);
       })
       .catch((err) => {

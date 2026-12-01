@@ -20,6 +20,7 @@ interface Order {
   id: number;
   deliveryType: string;
   deliveryDate: string | null;
+  mixingDay: string | null;
   status: string;
   paid: boolean;
   isRecurring?: boolean;
@@ -40,7 +41,7 @@ export default function OrdersPage() {
   const lang = useLang();
   const [orders, setOrders] = useState<Order[]>([]);
   // The server's day and the bakery's בהקדם switch, which place undated orders.
-  const [display, setDisplay] = useState<{ today: string; asapInToday: boolean }>({ today: '', asapInToday: false });
+  const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [printUrl, setPrintUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -59,10 +60,10 @@ export default function OrdersPage() {
       params.set('status', 'delivered');
     }
 
-    apiFetch<{ orders: Order[]; today: string; asapInToday: boolean }>(`/orders?${params}`)
+    apiFetch<{ orders: Order[]; today: string }>(`/orders?${params}`)
       .then((d) => {
         setOrders(d.orders);
-        setDisplay({ today: d.today, asapInToday: d.asapInToday });
+        setDisplay({ today: d.today });
       })
       .catch((err) => {
         console.error(`[orders] list load (${tab}) failed:`, err);

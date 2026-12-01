@@ -1,10 +1,10 @@
 import { withGroup, jsonResponse } from '@/lib/api-utils';
 import { db } from '@/db';
 import { orders, orderItems, customers, breadTypes, breadSizes, breadAdditions, orderItemAdditions, payments } from '@/db/schema';
-import { eq, and, asc, gte, lte, sql, ne, inArray } from 'drizzle-orm';
+import { eq, and, asc, sql, ne, inArray } from 'drizzle-orm';
 import { addDaysStr, todayStr, upcomingHorizonStr } from '@/lib/date-utils';
 import { formatItemLine } from '@/lib/order-display';
-import { getOrderDisplay, todayCondition, openUndated, undatedFirst } from '@/lib/asap';
+import { bakeDay, bakesOn, undatedFirst, unansweredAsap } from '@/lib/asap';
 
 async function enrichOrdersWithItems<T extends { id: number }>(orderRows: T[]) {
   const orderIds = orderRows.map((o) => o.id);
@@ -62,9 +62,8 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
   const weekEnd = upcomingHorizonStr();
   const tomorrow = addDaysStr(today, 1);
 
-  const { asapInToday } = await getOrderDisplay(groupId);
-
-  // Today's orders; with the בהקדם switch on, the open undated ones too, first and oldest first
+  // Today's orders: everything baking today. An answered בהקדם order bakes the day
+  // after its mixing day, so it is here (first, oldest first) and unanswered ones are not.
   const todayOrderRows = await db
     .select({
       id: orders.id,
@@ -74,6 +73,7 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
       isDelivery: orders.isDelivery,
       notes: orders.notes,
       deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       customerName: customers.name,
     })
     .from(orders)
@@ -82,31 +82,30 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
       and(
         eq(orders.groupId, groupId),
         ne(orders.status, 'cancelled'),
-        todayCondition(today, asapInToday)
+        bakesOn(today)
       )
     )
     .orderBy(undatedFirst, asc(orders.id));
 
   const todayOrders = await enrichOrdersWithItems(todayOrderRows);
 
-  // With the switch off, the בהקדם orders are their own group above today
-  const asapOrderRows = asapInToday
-    ? []
-    : await db
-        .select({
-          id: orders.id,
-          status: orders.status,
-          paid: orders.paid,
-          isRecurring: orders.isRecurring,
-          isDelivery: orders.isDelivery,
-          notes: orders.notes,
-          deliveryDate: orders.deliveryDate,
-          customerName: customers.name,
-        })
-        .from(orders)
-        .innerJoin(customers, eq(orders.customerId, customers.id))
-        .where(and(eq(orders.groupId, groupId), openUndated()))
-        .orderBy(asc(orders.id));
+  // The בהקדם orders nobody has answered yet: their own group above today
+  const asapOrderRows = await db
+    .select({
+      id: orders.id,
+      status: orders.status,
+      paid: orders.paid,
+      isRecurring: orders.isRecurring,
+      isDelivery: orders.isDelivery,
+      notes: orders.notes,
+      deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
+      customerName: customers.name,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(eq(orders.groupId, groupId), unansweredAsap()))
+    .orderBy(asc(orders.id));
   const asapOrders = await enrichOrdersWithItems(asapOrderRows);
 
   // Upcoming orders
@@ -114,6 +113,7 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
     .select({
       id: orders.id,
       deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       status: orders.status,
       isRecurring: orders.isRecurring,
       isDelivery: orders.isDelivery,
@@ -124,12 +124,11 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
     .where(
       and(
         eq(orders.groupId, groupId),
-        gte(orders.deliveryDate, tomorrow),
-        lte(orders.deliveryDate, weekEnd),
+        sql`${bakeDay} between ${tomorrow}::date and ${weekEnd}::date`,
         ne(orders.status, 'cancelled')
       )
     )
-    .orderBy(asc(orders.deliveryDate), asc(orders.id));
+    .orderBy(asc(bakeDay), asc(orders.id));
 
   const upcomingOrders = await enrichOrdersWithItems(upcomingOrderRows);
 
@@ -158,7 +157,6 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
 
   return jsonResponse({
     today,
-    asapInToday,
     todayOrders,
     asapOrders,
     upcomingOrders,

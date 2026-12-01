@@ -113,6 +113,16 @@ const translations: Record<string, string> = {
   'mixing.q_bake': 'אפייה',
   'mixing.q_mix_today': 'לישה היום',
   'mixing.q_bake_today': 'אפייה היום',
+  // The order screen's mixing-day row (a picker for an open בהקדם order)
+  'mixing.row_title': 'יום לישה',
+  'mixing.row_unset': 'עוד לא נקבע',
+  'mixing.row_days': 'לישה {mix} · אפייה {bake}',
+  'mixing.row_by': 'נקבע על ידי {name}',
+  'mixing.row_clear': 'ביטול יום הלישה',
+  'mixing.saved': 'יום הלישה נשמר',
+  'mixing.cleared': 'יום הלישה בוטל',
+  'mixing.approved_too': 'ההזמנה אושרה',
+  'mixing.stale': 'ההזמנה השתנתה, נטענה מחדש',
 
   // Order form
   'form.customer': 'לקוח',

@@ -7,7 +7,7 @@ import { orderTotalFromGoods } from '@/lib/order-pricing';
 import { orderPaymentsTotals } from '@/lib/order-payments';
 import { normalizePhoneNumber } from '@/lib/phone-links';
 import { todayStr } from '@/lib/date-utils';
-import { getOrderDisplay } from '@/lib/asap';
+import { bakeDay } from '@/lib/asap';
 
 // Ready deliveries (is_delivery, status ready) for owner/manager
 // /driver. Returns the navigable address + private notes + the amount to collect
@@ -22,6 +22,7 @@ export const GET = withGroup(async (_request, auth, groupId) => {
     .select({
       id: orders.id,
       deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       status: orders.status,
       paid: orders.paid,
       totalOverride: orders.totalOverride,
@@ -36,7 +37,7 @@ export const GET = withGroup(async (_request, auth, groupId) => {
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
     .where(readyDeliveriesWhere(groupId))
-    .orderBy(asc(orders.deliveryDate), asc(orders.id));
+    .orderBy(asc(bakeDay), asc(orders.id));
 
   const ids = rows.map((r) => r.id);
 
@@ -88,6 +89,7 @@ export const GET = withGroup(async (_request, auth, groupId) => {
     return {
       id: r.id,
       deliveryDate: r.deliveryDate,
+      mixingDay: r.mixingDay,
       status: r.status,
       paid: r.paid,
       amount,
@@ -101,7 +103,6 @@ export const GET = withGroup(async (_request, auth, groupId) => {
   });
 
   const today = todayStr();
-  const { asapInToday } = await getOrderDisplay(groupId);
 
   // Today's deliveries still waiting to be marked ready, listed under the run
   // with a ready button, so a stop the kitchen forgot to mark isn't missed.
@@ -109,6 +110,7 @@ export const GET = withGroup(async (_request, auth, groupId) => {
     .select({
       id: orders.id,
       deliveryDate: orders.deliveryDate,
+      mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       status: orders.status,
       customerName: customers.name,
       address: customers.address,
@@ -116,8 +118,8 @@ export const GET = withGroup(async (_request, auth, groupId) => {
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(notReadyTodayWhere(groupId, today, asapInToday))
-    .orderBy(asc(orders.deliveryDate), asc(orders.id));
+    .where(notReadyTodayWhere(groupId, today))
+    .orderBy(asc(bakeDay), asc(orders.id));
 
-  return jsonResponse({ deliveries, notReady, today, asapInToday });
+  return jsonResponse({ deliveries, notReady, today });
 });

@@ -21,6 +21,8 @@ export function DatePicker({
   value,
   onChange,
   min,
+  max,
+  disabled,
   bare,
   className,
 }: {
@@ -28,6 +30,10 @@ export function DatePicker({
   onChange: (iso: string) => void;
   /** The earliest day that can be picked, `yyyy-MM-dd`. */
   min?: string;
+  /** The latest day that can be picked, `yyyy-MM-dd`. */
+  max?: string;
+  /** Days greyed out and not pickable, `yyyy-MM-dd`. */
+  disabled?: string[];
   /** No field border — for a picker sitting between its own arrow buttons. */
   bare?: boolean;
   className?: string;
@@ -36,6 +42,12 @@ export function DatePicker({
   const [open, setOpen] = useState(false);
   const today = todayStr();
   const selected = value ? parseISO(value) : undefined;
+  // react-day-picker takes a list of matchers; each present limit is one.
+  const blocked = [
+    ...(min ? [{ before: parseISO(min) }] : []),
+    ...(max ? [{ after: parseISO(max) }] : []),
+    ...(disabled ?? []).map((d) => parseISO(d)),
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +95,8 @@ export function DatePicker({
               selected={selected}
               defaultMonth={selected ?? (min ? parseISO(min) : parseISO(today))}
               startMonth={min ? parseISO(min) : undefined}
-              disabled={min ? { before: parseISO(min) } : undefined}
+              endMonth={max ? parseISO(max) : undefined}
+              disabled={blocked.length > 0 ? blocked : undefined}
               onSelect={(d) => {
                 onChange(format(d, 'yyyy-MM-dd'));
                 setOpen(false);
