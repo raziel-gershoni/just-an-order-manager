@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { t, type Lang } from './i18n';
 import type { BakeLine, PrepLine } from './day-digest';
 import { sendWhatsAppTemplate } from './whatsapp';
-import { daysAgoLabel, formatWeekdayShort } from './date-utils';
+import { addDaysStr, daysAgoLabel, formatWeekdayShort } from './date-utils';
 import { siteBaseUrl } from './site-url';
 import type { InboundContent, InboundItem, MediaKind } from './whatsapp-inbound';
 import type { InlineKeyboardMarkup } from 'grammy/types';
@@ -345,6 +345,56 @@ export async function notifyOrderReady(
     ].join('\n'),
     keyboard
   );
+}
+
+/**
+ * The note to the owner and managers about a mixing-day answer, in HTML. A null
+ * `mixingDay` means the answer was cleared. The baking day is the mixing day + 1.
+ */
+export function mixingAnsweredText(
+  n: { orderId: number; customerName: string; byName: string; mixingDay: string | null; confirmed: boolean },
+  lang: 'en' | 'he'
+): string {
+  const who = `${esc(n.customerName)} · #${n.orderId}`;
+  if (n.mixingDay === null) {
+    return [
+      `<b>🥣 ${t('mixing.note_cleared', lang)}</b>`,
+      who,
+      t('mixing.note_cleared_by', lang).replace('{name}', esc(n.byName)),
+    ].join('\n');
+  }
+  const lines = [
+    `<b>🥣 ${t('mixing.note_title', lang)}</b>`,
+    who,
+    t('mixing.note_days', lang)
+      .replace('{mix}', formatWeekdayShort(n.mixingDay))
+      .replace('{bake}', formatWeekdayShort(addDaysStr(n.mixingDay, 1))),
+    t('mixing.note_by', lang).replace('{name}', esc(n.byName)),
+  ];
+  if (n.confirmed) lines.push(t('mixing.note_approved', lang));
+  return lines.join('\n');
+}
+
+/** Who hears of a mixing-day answer: the owner and managers, never the person who answered. */
+async function mixingNoteRecipients(groupId: number, excludeUserId: number): Promise<Recipient[]> {
+  const recipients = await getRecipientsByRole(groupId, ['manager']);
+  const [actor] = await db.select({ telegramId: users.telegramId }).from(users).where(eq(users.id, excludeUserId));
+  return recipients.filter((r) => r.chatId !== actor?.telegramId);
+}
+
+/** The chats `notifyMixingAnswered` writes to. */
+export async function mixingNoteChats(groupId: number, excludeUserId: number): Promise<string[]> {
+  return (await mixingNoteRecipients(groupId, excludeUserId)).map((r) => r.chatId);
+}
+
+/** Tells the owner and managers who answered a בהקדם order's mixing day, and what. Nobody to tell sends nothing. */
+export async function notifyMixingAnswered(
+  groupId: number,
+  n: { orderId: number; customerName: string; byName: string; mixingDay: string | null; confirmed: boolean; excludeUserId: number }
+): Promise<{ sent: number; failed: number }> {
+  const recipients = await mixingNoteRecipients(groupId, n.excludeUserId);
+  if (recipients.length === 0) return { sent: 0, failed: 0 };
+  return sendToRecipients(recipients, (lang) => mixingAnsweredText(n, lang));
 }
 
 /**

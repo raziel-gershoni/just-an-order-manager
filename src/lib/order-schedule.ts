@@ -5,7 +5,7 @@ export type ScheduleCheck =
   | { ok: false; code: 'date_required' | 'asap_not_recurring' };
 
 /** A real calendar day written yyyy-MM-dd ("2026-02-30" and "2026-13-40" are not). */
-function isCalendarDay(value: string): boolean {
+export function isCalendarDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
   const at = new Date(Date.UTC(y, m - 1, d));

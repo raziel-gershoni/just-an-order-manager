@@ -84,6 +84,18 @@ const translations: Record<string, string> = {
   'orders.err_date_required': 'חסר תאריך להזמנה. בחרו יום או סמנו בהקדם',
   'orders.err_asap_not_recurring': 'הזמנה בהקדם לא יכולה להיות שבועית קבועה',
 
+  // בהקדם mixing day: answers, refusals and the note to the owner and managers
+  'mixing.already_answered': 'כבר נענה על ידי {name}',
+  'mixing.rest_day_mix': 'אין לישה בערב שבת או חג',
+  'mixing.rest_day_bake': 'אין אפייה בשבת או בחג',
+  'mixing.out_of_range': 'אפשר לבחור יום לישה מאתמול ועד 30 ימים קדימה',
+  'mixing.note_title': 'נקבע יום לישה',
+  'mixing.note_days': 'לישה {mix} · אפייה {bake}',
+  'mixing.note_by': 'נקבע על ידי {name}',
+  'mixing.note_approved': 'ההזמנה אושרה',
+  'mixing.note_cleared': 'יום הלישה בוטל',
+  'mixing.note_cleared_by': 'בוטל על ידי {name}',
+
   // Order form
   'form.customer': 'לקוח',
   'form.search_customer': '…חפש לקוח',

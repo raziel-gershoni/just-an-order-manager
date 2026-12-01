@@ -1,8 +1,8 @@
 import { db } from '@/db';
 import { orders } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import { ORDER_STATUS_TRANSITIONS } from './constants';
-import { todayStr } from './date-utils';
+import { addDaysStr, todayStr } from './date-utils';
 import { orderStaffSummary } from './order-staff-summary';
 import { notifyOrderReady, notifyOrderDelivered, notifyCustomerWhatsApp } from './notifications';
 import { getNotifiablePhones } from './customer-phones';
@@ -39,11 +39,13 @@ export type TransitionResult =
  * @param opts.notifyCustomer  send the customer WhatsApp on ready/cancel (default true)
  * @param opts.holdPrepayment  on cancel, leave money paid in advance on the
  *   order for the caller to move (skipping a week) instead of releasing it
+ * @param opts.actorUserId  who changed the status; recorded as the one who
+ *   answered an unanswered בהקדם order marked baking or ready
  */
 export async function transitionOrderStatus(
   order: OrderRow,
   newStatus: string,
-  opts: { notifyCustomer?: boolean; holdPrepayment?: boolean } = {}
+  opts: { notifyCustomer?: boolean; holdPrepayment?: boolean; actorUserId?: number } = {}
 ): Promise<TransitionResult> {
   const shouldNotify = opts.notifyCustomer !== false;
 
@@ -51,6 +53,20 @@ export async function transitionOrderStatus(
   if (!allowed?.includes(newStatus)) {
     return { ok: false, status: 400, error: `Cannot transition from ${order.status} to ${newStatus}` };
   }
+
+  // Marking an unanswered בהקדם order baking or ready answers its mixing day
+  // "baking today" (mixed yesterday), by whoever changed the status, in this same
+  // UPDATE. Each column keeps a stored answer, so one given between our read and
+  // this write stands. The day rule does not apply: this records what happened.
+  const answersMixing = (newStatus === 'baking' || newStatus === 'ready') && order.deliveryType === 'asap';
+  const unanswered = sql`${orders.deliveryType} = 'asap' and ${orders.deliveryDate} is null and ${orders.mixingDay} is null`;
+  const answers = answersMixing
+    ? {
+        mixingDay: sql`case when ${unanswered} then ${addDaysStr(todayStr(), -1)}::date else ${orders.mixingDay} end`,
+        mixingAnsweredBy: sql`case when ${unanswered} then ${opts.actorUserId ?? null}::integer else ${orders.mixingAnsweredBy} end`,
+        mixingAnsweredAt: sql`case when ${unanswered} then now() else ${orders.mixingAnsweredAt} end`,
+      }
+    : {};
 
   // Atomic compare-and-swap: only the request that actually flips the status
   // away from the value we read runs the side effects. A concurrent double-fire
@@ -67,6 +83,7 @@ export async function transitionOrderStatus(
       ...(newStatus === 'delivered' && order.deliveryDate === null
         ? { deliveryDate: todayStr() }
         : {}),
+      ...answers,
     })
     .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
     .returning();

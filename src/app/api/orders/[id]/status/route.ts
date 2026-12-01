@@ -44,6 +44,7 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
 
   const result = await transitionOrderStatus(order, parsed.data.status, {
     notifyCustomer: parsed.data.notifyCustomer,
+    actorUserId: auth.dbUser.id,
   });
   if (!result.ok) return errorResponse(result.error, result.status);
 

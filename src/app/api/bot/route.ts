@@ -434,7 +434,7 @@ function setupHandlers(bot: import('grammy').Bot) {
     // Same state machine the web app runs (validation + CAS + charge + recurring
     // clone + notifications + this order's buttons in every chat). Only the auth
     // (above) and the Telegram reply (below) are bot-specific.
-    const result = await transitionOrderStatus(order, newStatus, { notifyCustomer: true });
+    const result = await transitionOrderStatus(order, newStatus, { notifyCustomer: true, actorUserId: user.id });
     if (!result.ok) {
       await ctx.answerCallbackQuery(
         result.status === 409
