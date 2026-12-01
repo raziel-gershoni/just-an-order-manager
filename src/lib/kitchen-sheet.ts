@@ -6,7 +6,7 @@ import { orders } from '@/db/schema';
 import { buildPrintSheet, headingFor, type PrintSheet } from './print-sheet';
 import { t } from './i18n';
 import { addDaysStr, israelTodayStr } from './date-utils';
-import { bakeDay, bakeDayText, getOrderDisplay } from './asap';
+import { bakeDay, bakeDayText, getKitchenShowRecipe } from './asap';
 import { awaitingApproval, overdue } from './order-attention';
 import { DATA_TAG } from './cache-tags';
 import { cacheEpoch, SAFETY_REVALIDATE_SECONDS } from './kitchen-screen';
@@ -83,7 +83,7 @@ async function countAttention(groupId: number, today: string): Promise<{ overdue
 }
 
 export async function loadKitchenData(groupId: number, today: string): Promise<KitchenData> {
-  const display = await getOrderDisplay(groupId);
+  const showRecipe = await getKitchenShowRecipe(groupId);
   const shabbatTimes = await readShabbatTimes(groupId);
   // Ordered by the text form: a DISTINCT query may only sort by what it selects.
   const baking = await db
@@ -111,7 +111,7 @@ export async function loadKitchenData(groupId: number, today: string): Promise<K
   if (showAsap) {
     days.unshift({ key: 'asap', kind: 'asap', date: null, title: dayTitle('asap', null, today), sheet: asapSheet, steps: asapSteps });
   }
-  return { today, builtAt: new Date().toISOString(), showRecipe: display.kitchenShowRecipe, days, ...attention, shabbat: kitchenShabbat(shabbatTimes, today) };
+  return { today, builtAt: new Date().toISOString(), showRecipe, days, ...attention, shabbat: kitchenShabbat(shabbatTimes, today) };
 }
 
 /** The Israel date is in the key, so the first check after midnight builds the new day. */

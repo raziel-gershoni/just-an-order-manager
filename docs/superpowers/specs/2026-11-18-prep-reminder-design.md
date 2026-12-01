@@ -49,3 +49,9 @@ Bakers get today's bake at 06:00 on the baking day. Sourdough work starts the da
   - Building the message is a pure function, so it can be tested offline.
 - **Strings** are in `src/lib/i18n.ts`.
 - **Logging:** a `[cron/prep-reminder]` line per group, with sent and failed counts, and every error.
+
+## Addendum 2026-12-01: baking day, rest-day slots, the question
+
+- Orders are counted by their baking day (`bakeDay`: the delivery date, or an answered בהקדם order's mixing day + 1), not only by delivery date.
+- The slots follow the stored famcal rest days (Shabbat and Yom Tov) through `prepSlotSends`, not a fixed weekday rule. A picked mixing day beyond the stored horizon falls back to "Saturday only".
+- At the same slots the bakers are asked לישה or אפייה for unanswered בהקדם orders. Spec: `2026-12-01-asap-mixing-day-design.md`.

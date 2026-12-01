@@ -1,5 +1,7 @@
 # בהקדם placement switch and kitchen recipe switch: design
 
+> Superseded by `2026-12-01-asap-mixing-day-design.md`: the placement switch is removed; בהקדם orders follow their baking day.
+
 Approved in chat on 2026-11-04.
 
 ## Goal

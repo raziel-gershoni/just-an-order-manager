@@ -34,7 +34,7 @@ Every finding rated major or blocker was then re-checked by a second reviewer ag
 - **Per-business already:**
   - the kitchen-screen pairing and the MCP key;
   - logo and storefront content (`bakery_profile`), and the delivery settings and home address;
-  - Shabbat city, `asap_in_today`, the recurring-reminder switch and the additions surcharge.
+  - Shabbat city, the recurring-reminder switch and the additions surcharge.
 - **Generic logic that fits other businesses as is:**
   - customers and phones, and orders;
   - the payments ledger and balances, prepaid orders and the income report;
