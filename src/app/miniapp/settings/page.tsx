@@ -51,7 +51,7 @@ export default function SettingsPage() {
   const [newCity, setNewCity] = useState('');
   const [savingDeliv, setSavingDeliv] = useState(false);
 
-  // Placement and kitchen switches: null until the group has loaded.
+  // The kitchen screen's recipe switch: null until the group has loaded.
   const [kitchenShowRecipe, setKitchenShowRecipe] = useState<boolean | null>(null);
   const [mcpKeyCreatedAt, setMcpKeyCreatedAt] = useState<string | null>(null);
 

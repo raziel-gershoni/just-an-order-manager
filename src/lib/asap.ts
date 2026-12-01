@@ -36,21 +36,9 @@ export function unansweredAsap(): SQL {
   )!;
 }
 
-/** A בהקדם order: still open, asap and with no delivery date (answered or not). Delivering one stamps today's date. */
-export function openUndated(): SQL {
-  return and(
-    eq(orders.deliveryType, 'asap'),
-    isNull(orders.deliveryDate),
-    notInArray(orders.status, ['delivered', 'cancelled']),
-  )!;
-}
-
 /** Ascending sort key that puts בהקדם orders first; follow it with asc(orders.id). */
 export const asapFirst: SQL = sql`${orders.deliveryType} <> 'asap'`;
 
 // The TS twin of `bakeDay` lives in its own file because the mini-app's list
 // grouping (client code) needs it and this module reaches the database.
 export { bakeDayOf } from '@/lib/bake-day';
-
-/** Sort key that puts undated rows first; follow it with asc(orders.id) for oldest first. */
-export const undatedFirst = sql`${orders.deliveryDate} is not null`;

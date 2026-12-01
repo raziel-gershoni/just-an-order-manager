@@ -51,7 +51,7 @@ interface Customer {
   phones: CustomerPhone[];
   lastReminder: { occasion: string; status: string; sentAt: string } | null;
 }
-interface Order { id: number; deliveryDate: string | null; mixingDay: string | null; status: string; paid: boolean; isRecurring?: boolean; totalQuantity: number; itemsSummary: string; createdAt: string }
+interface Order { id: number; deliveryType: string; deliveryDate: string | null; mixingDay: string | null; status: string; paid: boolean; isRecurring?: boolean; totalQuantity: number; itemsSummary: string; createdAt: string }
 interface Payment { id: number; amount: string; type: string; description: string | null; createdAt: string }
 
 export default function CustomerDetailPage() {
@@ -68,7 +68,7 @@ export default function CustomerDetailPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [balance, setBalance] = useState<string>('0');
   const [orders, setOrders] = useState<Order[]>([]);
-  // The server's day and the bakery's בהקדם switch, which place undated orders.
+  // The server's day, which the list's grouping by baking day reads (never the device clock).
   const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);

@@ -117,7 +117,11 @@ export function BakeSection({ sheet, idPrefix = '' }: { sheet: PrintSheet; idPre
   );
 }
 
-export function OrderBlock({ order, showDate }: { order: PrintOrder; showDate: boolean }) {
+/**
+ * `showAsap` is false only on the card of unanswered בהקדם orders, where every row is one and a
+ * badge on each would say nothing; dated cards and the printed active view keep it.
+ */
+export function OrderBlock({ order, showDate, showAsap = true }: { order: PrintOrder; showDate: boolean; showAsap?: boolean }) {
   const stamp = STATUS_STAMP[order.status];
   const where = order.isDelivery ? 'משלוח' : 'איסוף';
   // A בהקדם order says so with its badge, so the meta line only names the day:
@@ -130,7 +134,7 @@ export function OrderBlock({ order, showDate }: { order: PrintOrder; showDate: b
   const meta = [when, where, order.address].filter(Boolean).join(' · ');
 
   return (
-    <article className={order.isAsap ? 'order asap-order' : 'order'}>
+    <article className={order.isAsap && showAsap ? 'order asap-order' : 'order'}>
       {/* The stub: id, and the box a pencil ticks when the bag is packed. */}
       <div className="stub" aria-hidden="true">
         <span className="no">№</span>
@@ -141,7 +145,7 @@ export function OrderBlock({ order, showDate }: { order: PrintOrder; showDate: b
       <div className="body">
         <div className="who">
           <h3>{order.customerName}</h3>
-          {order.isAsap && <span className="asap-badge">{t('delivery.asap')}</span>}
+          {order.isAsap && showAsap && <span className="asap-badge">{t('delivery.asap')}</span>}
           <span className="money">
             {/* Unpaid shows what is left to collect, so an order paid partly in
                 advance doesn't send the driver after the whole total again. */}

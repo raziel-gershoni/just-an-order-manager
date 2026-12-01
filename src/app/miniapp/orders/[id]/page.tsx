@@ -20,6 +20,7 @@ import { buildWazeLink } from '@/lib/delivery';
 import { groupByKind } from '@/lib/recipe';
 import { cn, friendlyError } from '@/lib/utils';
 import { LoadError } from '@/components/ui/LoadError';
+import { MIXING_PICK_DAYS } from '@/lib/mixing-pick';
 import { formatAllocation } from '@/lib/pricing-format';
 import type { Allocation } from '@/lib/pricing';
 import type { NextOccurrenceView } from '@/lib/order-next-change-types';
@@ -539,9 +540,34 @@ export default function OrderDetailPage() {
     }
   }
 
-  /** The picker's day or 'clear', saved at once. A refusal says why in the screen's own words and the order is read again. */
+  /**
+   * The screen's full order load, again, after a refused mixing save: the refusal means the order
+   * changed under the screen (status, date, answer), so every field is taken, not just the mixing ones.
+   * A 404 means the order is gone and the screen says so.
+   */
+  async function reloadOrder(): Promise<boolean> {
+    try {
+      const { order: fresh } = await apiFetch<{ order: OrderDetail }>(`/orders/${id}`);
+      setOrder(fresh);
+      if (fresh.status === 'delivered' || fresh.status === 'ready') refreshBalance(fresh.customerId);
+      return true;
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) {
+        console.warn(`[order] ${id} is gone on re-read after a refused mixing save`, err);
+        setOrder(null);
+        return true;
+      }
+      console.error(`[order] re-read of ${id} after a refused mixing save failed:`, err);
+      return false;
+    }
+  }
+
+  /** The picker's day or 'clear', saved at once. A refusal says why in the screen's own words and the whole order is read again. */
   async function saveMixing(answer: string) {
     if (savingMixing) return;
+    // Picking the day it already has changes nothing and sends nothing.
+    if (answer === order?.mixingDay) return;
+    let refused = false;
     setSavingMixing(true);
     try {
       const res = await apiFetch<{ confirmed?: boolean }>(`/orders/${id}/mixing`, {
@@ -554,12 +580,13 @@ export default function OrderDetailPage() {
     } catch (err) {
       console.warn(`[order] mixing day of ${id} (${answer}) refused:`, err);
       const code = (err as { code?: string }).code;
+      refused = !!code;
       if (code === 'rest_day') toast.error(t('mixing.rest_day_mix'));
-      else if (code === 'out_of_range') toast.error(t('mixing.out_of_range'));
+      else if (code === 'out_of_range') toast.error(t('mixing.out_of_range').replace('{n}', String(MIXING_PICK_DAYS)));
       else if (code) toast.error(t('mixing.stale'));
       else toast.error(friendlyError(err, t('orders.update_failed')));
     }
-    if (!(await reloadMixing())) toast.error(t('orders.reload_failed'));
+    if (!(await (refused ? reloadOrder() : reloadMixing()))) toast.error(t('orders.reload_failed'));
     setSavingMixing(false);
   }
 

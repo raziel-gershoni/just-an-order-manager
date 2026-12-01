@@ -90,6 +90,8 @@ export interface PrintSheet {
   heading: string;
   /** The date the presets resolved to, or null for the active-orders view. */
   date: string | null;
+  /** The card of unanswered בהקדם orders only: every row is one, so its rows carry no badge. */
+  unansweredOnly: boolean;
   recipes: PrintRecipeBlock[];
   /** Types on the sheet with no recipe at all — named so the weights above can't read as the whole job. */
   noRecipe: string[];
@@ -192,6 +194,7 @@ export async function buildPrintSheet(
     return {
       heading: headingFor(date),
       date,
+      unansweredOnly: !date && !!opts.unansweredOnly,
       recipes: [],
       noRecipe: [],
       partialRecipe: [],
@@ -315,6 +318,7 @@ export async function buildPrintSheet(
   return {
     heading: headingFor(date),
     date,
+    unansweredOnly: !date && !!opts.unansweredOnly,
     recipes,
     noRecipe: named('no_recipe'),
     partialRecipe: named('size_missing_weight'),

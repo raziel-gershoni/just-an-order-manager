@@ -88,7 +88,7 @@ const translations: Record<string, string> = {
   'mixing.already_answered': 'כבר נענה על ידי {name}',
   'mixing.rest_day_mix': 'אין לישה בערב שבת או חג',
   'mixing.rest_day_bake': 'אין אפייה בשבת או בחג',
-  'mixing.out_of_range': 'אפשר לבחור יום לישה מאתמול ועד 30 ימים קדימה',
+  'mixing.out_of_range': 'אפשר לבחור יום לישה מאתמול ועד {n} ימים קדימה',
   'mixing.note_title': 'נקבע יום לישה',
   'mixing.note_days': 'לישה {mix} · אפייה {bake}',
   'mixing.note_by': 'נקבע על ידי {name}',

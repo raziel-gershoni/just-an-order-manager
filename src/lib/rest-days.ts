@@ -1,4 +1,4 @@
-import { addDaysStr, weekdayIndex } from './date-utils';
+import { addDaysStr, todayStr, weekdayIndex } from './date-utils';
 import { readShabbatTimes } from './shabbat-times';
 import type { StoredShabbatTimes } from './shabbat-view';
 
@@ -18,10 +18,22 @@ export function restDaysFrom(times: StoredShabbatTimes | null, from: string, to:
   return rest;
 }
 
-/** The bakery's rest days between two days, inclusive; warns when it falls back to Saturdays because nothing is stored. */
+// Groups already warned about missing times, keyed `groupId|Israel day`: one warning per group per
+// day per server instance, not one per call (every order screen and list load asks).
+const warnedNoTimes = new Set<string>();
+
+/** The bakery's rest days between two days, inclusive; warns (once a day per group) when it falls back to Saturdays because nothing is stored. */
 export async function restDays(groupId: number, from: string, to: string): Promise<Set<string>> {
   const times = await readShabbatTimes(groupId);
-  if (!times) console.warn(`[rest-days] group ${groupId}: no stored famcal times; only Saturdays count as rest days`);
+  if (!times) {
+    const key = `${groupId}|${todayStr()}`;
+    if (!warnedNoTimes.has(key)) {
+      // Yesterday's keys are dead weight; the set only ever holds today's groups.
+      for (const k of warnedNoTimes) if (!k.endsWith(`|${key.split('|')[1]}`)) warnedNoTimes.delete(k);
+      warnedNoTimes.add(key);
+      console.warn(`[rest-days] group ${groupId}: no stored famcal times; only Saturdays count as rest days`);
+    }
+  }
   return restDaysFrom(times, from, to);
 }
 

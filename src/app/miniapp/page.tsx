@@ -31,6 +31,7 @@ interface DashboardData {
     isRecurring?: boolean;
     isDelivery?: boolean;
     notes: string | null;
+    deliveryType: string;
     deliveryDate: string | null;
     mixingDay: string | null;
     customerName: string;
@@ -332,7 +333,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      {/* בהקדם — open orders with no date, their own group while the switch is off */}
+      {/* בהקדם — open orders nobody has given a mixing day yet, their own group above today */}
       {asapOrders.length > 0 && (
         <>
           <SectionHead label={t('delivery.asap')} loaves={asapOrders.reduce((s, o) => s + o.totalQuantity, 0)} />

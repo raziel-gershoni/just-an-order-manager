@@ -40,7 +40,7 @@ export default function OrdersPage() {
   const t = useT();
   const lang = useLang();
   const [orders, setOrders] = useState<Order[]>([]);
-  // The server's day and the bakery's בהקדם switch, which place undated orders.
+  // The server's day, which the list's grouping by baking day reads (never the device clock).
   const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [printUrl, setPrintUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

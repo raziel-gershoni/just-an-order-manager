@@ -86,7 +86,10 @@ export function groupByDeliveryDate<T extends DatedOrder>(
   });
 }
 
-/** The items line for a row: an undated order outside the בהקדם group says so first. */
-export function rowItemsLine(o: { deliveryDate: string | null }, itemsSummary: string, groupKey: string, lang: 'en' | 'he'): string {
-  return o.deliveryDate == null && groupKey !== ASAP_GROUP_KEY ? `${t('delivery.asap', lang)} · ${itemsSummary}` : itemsSummary;
+/**
+ * The items line for a row: a בהקדם order outside the בהקדם group says so first. It follows the
+ * order's type, not its date, so one delivered today (its date stamped) keeps the tag, as on the kitchen's badge.
+ */
+export function rowItemsLine(o: { deliveryType: string }, itemsSummary: string, groupKey: string, lang: 'en' | 'he'): string {
+  return o.deliveryType === 'asap' && groupKey !== ASAP_GROUP_KEY ? `${t('delivery.asap', lang)} · ${itemsSummary}` : itemsSummary;
 }

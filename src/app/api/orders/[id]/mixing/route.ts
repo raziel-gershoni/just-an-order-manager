@@ -1,6 +1,6 @@
 import { withGroup, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { z } from 'zod/v4';
-import { answerMixingDay } from '@/lib/asap-mixing';
+import { answerMixingDay, MIXING_PICK_DAYS } from '@/lib/asap-mixing';
 import { isCalendarDay } from '@/lib/order-schedule';
 import { t } from '@/lib/i18n';
 
@@ -20,7 +20,11 @@ export const POST = withGroup(async (request, auth, groupId) => {
   const orderId = getOrderId(request.url);
   if (!Number.isInteger(orderId) || orderId <= 0) return errorResponse('Invalid order id', 400);
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch((err) => {
+    console.warn(`[asap-mixing] order ${orderId}: the request body is not JSON`, err);
+    return null;
+  });
+  const parsed = bodySchema.safeParse(body);
   if (!parsed.success || (parsed.data.answer !== 'clear' && !isCalendarDay(parsed.data.answer))) {
     return Response.json({ error: 'Invalid answer', code: 'bad_answer' }, { status: 400 });
   }
@@ -33,7 +37,7 @@ export const POST = withGroup(async (request, auth, groupId) => {
     source: 'app',
   });
   if (!result.ok) {
-    const error = result.code === 'rest_day' ? t('mixing.rest_day_mix') : result.code === 'out_of_range' ? t('mixing.out_of_range') : result.code;
+    const error = result.code === 'rest_day' ? t('mixing.rest_day_mix') : result.code === 'out_of_range' ? t('mixing.out_of_range').replace('{n}', String(MIXING_PICK_DAYS)) : result.code;
     return Response.json({ error, code: result.code }, { status: result.status });
   }
   return jsonResponse({ order: result.order, confirmed: result.confirmed });

@@ -62,8 +62,10 @@ export async function answerMixingDay(input: {
   const { groupId, orderId, answer, userId, source } = input;
   const today = todayStr();
   const isPick = answer !== 'mix' && answer !== 'bake' && answer !== 'clear';
+  // Logs say which kind of answer it was, never the raw string a client sent.
+  const label = isPick ? 'pick' : answer;
   const refuse = (failure: MixingResult & { ok: false }): MixingResult => {
-    console.info(`[asap-mixing] order ${orderId} ${answer} by user ${userId} via ${source} refused: ${failure.code}`);
+    console.info(`[asap-mixing] order ${orderId} ${label} by user ${userId} via ${source} refused: ${failure.code}`);
     return failure;
   };
   if (isPick && !isCalendarDay(answer)) return refuse({ ok: false, status: 400, code: 'bad_answer' });
@@ -88,6 +90,8 @@ export async function answerMixingDay(input: {
   // mix and bake only fill an empty answer, clear only takes a given one; a picked day replaces on purpose.
   if (answer === 'mix' || answer === 'bake') conditions.push(isNull(orders.mixingDay));
   if (clearing) conditions.push(isNotNull(orders.mixingDay));
+  // Picking the day it already has is not an answer: nothing is written, so who answered stays.
+  if (isPick) conditions.push(sql`${orders.mixingDay} is distinct from ${mixingDay}::date`);
 
   // A subquery in RETURNING sees the row as it was before this statement, so
   // the answer itself reports whether it was the one that confirmed the order.
@@ -105,12 +109,31 @@ export async function answerMixingDay(input: {
     .returning({ ...getTableColumns(orders), wasPending });
 
   if (!done) {
+    if (isPick) {
+      const [same] = await db
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.groupId, groupId),
+            eq(orders.deliveryType, 'asap'),
+            isNull(orders.deliveryDate),
+            notInArray(orders.status, ['delivered', 'cancelled']),
+            sql`${orders.mixingDay} = ${mixingDay}::date`,
+          ),
+        );
+      if (same) {
+        console.info(`[asap-mixing] order ${orderId} pick by user ${userId} via ${source}: already that day, nothing changed`);
+        return { ok: true, order: same, mixingDay, confirmed: false };
+      }
+    }
     return refuse(await explainRefusal(groupId, orderId, answer));
   }
 
   const { wasPending: pending, ...order } = done;
   const confirmed = !clearing && pending === true;
-  console.info(`[asap-mixing] order ${orderId} ${answer} by user ${userId} via ${source}`);
+  console.info(`[asap-mixing] order ${orderId} ${label} by user ${userId} via ${source}`);
 
   try {
     const [[customer], [by]] = await Promise.all([

@@ -64,7 +64,7 @@ function Sheet({
 
           <section className="orders" aria-label="הזמנות">
             {sheet.orders.map((o) => (
-              <OrderBlock key={o.id} order={o} showDate={!sheet.date || !o.deliveryDate} />
+              <OrderBlock key={o.id} order={o} showDate={!sheet.date || !o.deliveryDate} showAsap={!sheet.unansweredOnly} />
             ))}
           </section>
         </>

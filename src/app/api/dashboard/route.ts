@@ -4,7 +4,7 @@ import { orders, orderItems, customers, breadTypes, breadSizes, breadAdditions, 
 import { eq, and, asc, sql, ne, inArray } from 'drizzle-orm';
 import { addDaysStr, todayStr, upcomingHorizonStr } from '@/lib/date-utils';
 import { formatItemLine } from '@/lib/order-display';
-import { bakeDay, bakesOn, undatedFirst, unansweredAsap } from '@/lib/asap';
+import { asapFirst, bakeDay, bakesOn, unansweredAsap } from '@/lib/asap';
 
 async function enrichOrdersWithItems<T extends { id: number }>(orderRows: T[]) {
   const orderIds = orderRows.map((o) => o.id);
@@ -72,6 +72,7 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
       isRecurring: orders.isRecurring,
       isDelivery: orders.isDelivery,
       notes: orders.notes,
+      deliveryType: orders.deliveryType,
       deliveryDate: orders.deliveryDate,
       mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       customerName: customers.name,
@@ -85,7 +86,7 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
         bakesOn(today)
       )
     )
-    .orderBy(undatedFirst, asc(orders.id));
+    .orderBy(asapFirst, asc(orders.id));
 
   const todayOrders = await enrichOrdersWithItems(todayOrderRows);
 
@@ -98,6 +99,7 @@ export const GET = withGroup(async (_request, _auth, groupId) => {
       isRecurring: orders.isRecurring,
       isDelivery: orders.isDelivery,
       notes: orders.notes,
+      deliveryType: orders.deliveryType,
       deliveryDate: orders.deliveryDate,
       mixingDay: sql<string | null>`(${orders.mixingDay})::text`,
       customerName: customers.name,

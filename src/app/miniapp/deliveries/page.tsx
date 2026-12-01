@@ -180,7 +180,7 @@ export default function DeliveriesPage() {
   const { activeGroupRole } = useGroup();
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [notReady, setNotReady] = useState<NotReady[]>([]);
-  // The server's day and the bakery's בהקדם switch, which place undated orders.
+  // The server's day, which the list's grouping by baking day reads (never the device clock).
   const [display, setDisplay] = useState<{ today: string }>({ today: '' });
   const [route, setRoute] = useState<RouteAnswer | null>(null);
   const [loading, setLoading] = useState(true);
