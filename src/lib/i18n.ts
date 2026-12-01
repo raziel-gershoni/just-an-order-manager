@@ -947,6 +947,7 @@ const translations: Record<string, string> = {
   'kitchen.in_days': 'בעוד {n} ימים',
   'kitchen.asap_unset': 'עוד לא נקבע מתי',
   'kitchen.nothing_coming': 'אין הזמנות בקרוב',
+  'kitchen.no_orders_today': 'אין הזמנות להיום',
   'kitchen.orders_one': 'הזמנה אחת',
   'kitchen.orders_many': '{n} הזמנות',
   'kitchen.items_one': 'פריט אחד',

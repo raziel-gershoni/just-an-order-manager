@@ -21,7 +21,8 @@ export type { KitchenBreadSteps };
  * buildPrintSheet itself so the screen and a printout can never disagree.
  * One card per baking day from today on that has orders, dated or answered
  * (a בהקדם order with a mixing day sits on its baking day, first, with a
- * badge); a day with no orders gets none, today included. The בהקדם orders
+ * badge); a day with no orders gets none, today included (the screen says
+ * "no orders today" in one line at the top instead). The בהקדם orders
  * nobody has answered yet keep a card of their own before the days, with no
  * mixing weights. Past days are left out; open orders still on one are only
  * counted (`overdue`), and so are the orders nobody approved yet

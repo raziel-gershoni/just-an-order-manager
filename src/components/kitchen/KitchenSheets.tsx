@@ -34,9 +34,13 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
 }
 
 export function KitchenSheets({ data }: { data: KitchenData }) {
+  // Today gets no card when it has no orders, so one line at the top says so;
+  // with nothing coming at all, the one "nothing coming" line covers today too.
+  const noneToday = data.days.length > 0 && !data.days.some((d) => d.kind === 'today');
   return (
     <main className="kitchen">
       {data.days.length === 0 && <p className="empty">{t('kitchen.nothing_coming')}</p>}
+      {noneToday && <p className="empty">{t('kitchen.no_orders_today')}</p>}
       {data.days.map((day) => (
         <DaySheet key={day.key} day={day} showRecipe={data.showRecipe} />
       ))}

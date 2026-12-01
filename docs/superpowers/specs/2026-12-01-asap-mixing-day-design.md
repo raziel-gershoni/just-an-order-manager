@@ -33,7 +33,7 @@ Her real rhythm: depending on when the order arrives (and whether her starter is
   - Orders not yet answered stay in the בהקדם card, under the line "עוד לא נקבע מתי".
   - Once answered, an order moves into its baking day's card, **on top, with a בהקדם badge**, and counts in that day's mixing and baking.
 - **Kitchen screen, other changes:**
-  - An empty today card is no longer shown.
+  - An empty today card is no longer shown. A one-line "אין הזמנות להיום" at the top replaces it (2026-12-02).
   - Day titles say how far off the day is: מחרתיים, בעוד N ימים.
 - **Deliveries:** the "not ready yet today" list includes בהקדם deliveries baking today.
 - **Removals and tightening:**
@@ -198,8 +198,9 @@ Orders are not created on Shabbat, so the creation-time question has no Shabbat 
    - It adds the line **"עוד לא נקבע מתי"** under its header.
 2. **One card per baking day** from today on that has orders, dated or answered.
    - A day with no orders gets no card. That includes today.
+   - When today has no card but other days do, one line at the very top says **"אין הזמנות להיום"** (owner, 2026-12-02). Unanswered בהקדם orders don't count as today.
 
-**When there are no cards at all,** the screen shows one line saying nothing is coming. The pinned overdue and awaiting-approval counts still show.
+**When there are no cards at all,** the screen shows one line saying nothing is coming, and no today line. The pinned overdue and awaiting-approval counts still show.
 
 **Answered orders in a day card:**
 - They come **first** (בהקדם orders by id, then the rest by id) and carry a **בהקדם badge** next to the name.
