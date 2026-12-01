@@ -11,13 +11,16 @@ import {
 } from '@/db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { t } from '@/lib/i18n';
-import { todayStr, upcomingHorizonStr } from '@/lib/date-utils';
+import { todayStr, upcomingHorizonStr, addDaysStr, formatWeekdayShort } from '@/lib/date-utils';
 import { recordOrderPayment } from '@/lib/order-payments';
 import { transitionOrderStatus } from '@/lib/order-status';
 import { buttonTracking, orderButtonApplies, parseOrderButton, refreshOrderButtonsAfterResponse } from '@/lib/order-buttons';
 import { resolveBotOrderAccess } from '@/lib/telegram-auth';
 import { respondToInvite } from '@/lib/invites';
-import { todayDigestText, weekDigestText } from '@/lib/day-digest';
+import { bakeForOrders, todayDigestText, weekDigestText } from '@/lib/day-digest';
+import { buildRecipeBlockForOrders } from '@/lib/order-recipe';
+import { answerMixingDay } from '@/lib/asap-mixing';
+import { mixingReplyText } from '@/lib/notifications';
 import { siteBaseUrl } from '@/lib/site-url';
 import { createDraft, setDraftReply } from '@/lib/order-drafts';
 import { resolveDraftSender, processOrderDraft, reportStaleDrafts, type DraftJob } from '@/lib/order-draft-process';
@@ -34,15 +37,20 @@ export const maxDuration = 300;
  * clears the keyboard exactly as before. The daily nudges pack one button per
  * order into a single message — there, blanket-clearing would disarm every
  * other order the moment one was actioned, so only the pressed row goes.
+ *
+ * With `orderId`, every button of that order goes, not only the pressed one
+ * (the לישה / אפייה question has two buttons for each order).
  */
-function keyboardWithoutPressed(ctx: Context) {
+function keyboardWithoutPressed(ctx: Context, orderId?: number) {
   const message = ctx.callbackQuery?.message;
   const rows =
     (message && 'reply_markup' in message ? message.reply_markup?.inline_keyboard : undefined) ?? [];
   const pressed = ctx.callbackQuery?.data;
-  return rows
-    .map((row) => row.filter((b) => !('callback_data' in b) || b.callback_data !== pressed))
-    .filter((row) => row.length > 0);
+  const goes = (b: (typeof rows)[number][number]) => {
+    if (!('callback_data' in b)) return false;
+    return b.callback_data === pressed || (orderId !== undefined && parseOrderButton(b.callback_data)?.orderId === orderId);
+  };
+  return rows.map((row) => row.filter((b) => !goes(b))).filter((row) => row.length > 0);
 }
 
 /**
@@ -64,8 +72,8 @@ async function pressedTracking(ctx: Context): Promise<'buttons' | 'delivered' | 
  * Best-effort: a throw here would make Telegram resend the whole update, and a
  * double tap finds the button already gone ("message is not modified").
  */
-async function removePressed(ctx: Context) {
-  const remaining = keyboardWithoutPressed(ctx);
+async function removePressed(ctx: Context, orderId?: number) {
+  const remaining = keyboardWithoutPressed(ctx, orderId);
   try {
     await ctx.editMessageReplyMarkup(
       remaining.length ? { reply_markup: { inline_keyboard: remaining } } : undefined
@@ -77,6 +85,30 @@ async function removePressed(ctx: Context) {
       error: err instanceof GrammyError ? err.description : String(err),
     });
   }
+}
+
+/** "Already answered by <name>: mixing <day>, baking <day>", for a tap that came second. */
+function alreadyAnsweredText(byName: string | null, mixingDay: string | null, lang: Lang): string {
+  const who = byName ? t('mixing.already_answered', lang).replace('{name}', byName) : t('mixing.already_answered_anon', lang);
+  if (!mixingDay) return who;
+  const days = t('mixing.note_days', lang)
+    .replace('{mix}', formatWeekdayShort(mixingDay))
+    .replace('{bake}', formatWeekdayShort(addDaysStr(mixingDay, 1)));
+  return `${who}: ${days}`;
+}
+
+/** The same, for an answer already on the order: the person is looked up. */
+async function alreadyAnsweredToast(answeredById: number | null, mixingDay: string, lang: Lang): Promise<string> {
+  let name: string | null = null;
+  if (answeredById !== null) {
+    try {
+      const [by] = await db.select({ name: users.name }).from(users).where(eq(users.id, answeredById)).limit(1);
+      name = by?.name ?? null;
+    } catch (err) {
+      console.error('[asap-question] who answered could not be read', { answeredById }, err);
+    }
+  }
+  return alreadyAnsweredText(name, mixingDay, lang);
 }
 
 async function getOrCreateUser(telegramId: string, name: string) {
@@ -448,6 +480,87 @@ function setupHandlers(bot: import('grammy').Bot) {
     if (!tracked) await removePressed(ctx);
     // A delivery is followed by the 📦 delivered message, sent to the owner and
     // the managers by transitionOrderStatus; it asks for the payment itself.
+  });
+
+  // The לישה / אפייה question about a בהקדם order (src/lib/asap-mixing.ts). The
+  // first tap answers for everyone; the answer, the note to the owner and
+  // managers and every copy's buttons are answerMixingDay's job, this only
+  // holds the tap to its button's rule, says what happened and replies.
+  bot.callbackQuery(/^order_asap:(\d+):(mix|bake)$/, async (ctx) => {
+    const orderId = Number(ctx.match![1]);
+    const answer = ctx.match![2] as 'mix' | 'bake';
+    const telegramId = String(ctx.from.id);
+
+    const access = await resolveBotOrderAccess(telegramId, orderId);
+    if (!access) {
+      console.warn('[asap-question] tap refused: no access', { orderId, telegramId });
+      await ctx.answerCallbackQuery(t('bot.status_change_failed'));
+      return;
+    }
+    const { user, order, role } = access;
+    const lang = user.language as Lang;
+    if (role === 'driver') {
+      console.warn('[asap-question] tap refused: driver', { orderId, userId: user.id });
+      await ctx.answerCallbackQuery(t('bot.status_change_failed', lang));
+      return;
+    }
+
+    const tracked = (await pressedTracking(ctx)) !== null;
+    if (!orderButtonApplies(answer, order)) {
+      console.info('[asap-question] button no longer applies', { orderId, answer, status: order.status });
+      // An order someone already answered says who and what; any other change just says it moved on.
+      const open = order.deliveryType === 'asap' && order.deliveryDate === null && order.status !== 'delivered' && order.status !== 'cancelled';
+      let toast = t('bot.order_already_updated', lang);
+      if (open && order.mixingDay !== null) {
+        toast = await alreadyAnsweredToast(order.mixingAnsweredBy, order.mixingDay, lang);
+      }
+      await ctx.answerCallbackQuery(toast);
+      await refreshOrderButtonsAfterResponse([orderId]);
+      if (!tracked) await removePressed(ctx, orderId);
+      return;
+    }
+
+    const result = await answerMixingDay({ groupId: order.groupId, orderId, answer, userId: user.id, source: 'bot' });
+    if (!result.ok) {
+      if (result.code === 'rest_day') {
+        // Still a fair question another day: the buttons stay.
+        await ctx.answerCallbackQuery(t(answer === 'mix' ? 'mixing.rest_day_mix' : 'mixing.rest_day_bake', lang));
+        return;
+      }
+      if (result.code === 'already_answered') {
+        await ctx.answerCallbackQuery(alreadyAnsweredText(result.answeredByName ?? null, result.mixingDay ?? null, lang));
+      } else {
+        await ctx.answerCallbackQuery(t(result.status === 409 ? 'bot.order_already_updated' : 'bot.status_change_failed', lang));
+      }
+      if (result.status === 409) {
+        await refreshOrderButtonsAfterResponse([orderId]);
+        if (!tracked) await removePressed(ctx, orderId);
+      }
+      return;
+    }
+
+    const toast = t(answer === 'mix' ? 'mixing.toast_mix' : 'mixing.toast_bake', lang);
+    await ctx.answerCallbackQuery(result.confirmed ? `${toast} · ${t('mixing.toast_approved', lang)}` : toast);
+    // A tracked question loses this order's row on every copy (answerMixingDay refreshes them).
+    if (!tracked) await removePressed(ctx, orderId);
+
+    // What to do now: starter and weights after לישה, what to bake after אפייה.
+    try {
+      const [customer] = await db
+        .select({ name: customers.name })
+        .from(customers)
+        .where(eq(customers.id, order.customerId))
+        .limit(1);
+      const bake = await bakeForOrders(order.groupId, [{ id: orderId, customerName: customer?.name ?? '' }]);
+      if (!bake) {
+        console.info('[asap-question] no bread lines for the reply', { orderId });
+        return;
+      }
+      const recipeBlock = answer === 'mix' ? await buildRecipeBlockForOrders([orderId]) : '';
+      await ctx.reply(mixingReplyText(answer, bake, recipeBlock, lang), { parse_mode: 'HTML' });
+    } catch (err) {
+      console.error('[asap-question] the reply after the answer failed', { orderId, answer }, err);
+    }
   });
 
   // Payment buttons: שולם on the delivered message and the unpaid list, and

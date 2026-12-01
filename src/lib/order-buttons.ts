@@ -14,7 +14,9 @@ import { orderPaymentState } from './order-totals';
 /**
  * The bot's order buttons, kept in step with the order: אשר on a new order and
  * in the morning approval list, נמסר on a ready order, שולם in the morning
- * unpaid list. Every message that carries them is recorded when it is sent
+ * unpaid list, and לישה / אפייה on the question asked about an open בהקדם order
+ * (src/lib/asap-question.ts; both go as soon as the order is answered, given a
+ * date, delivered or cancelled). Every message that carries them is recorded when it is sent
  * (`tg_order_buttons`), and whenever an order's status or paid flag changes,
  * from the app or from any chat, the buttons that no longer apply are taken off
  * every copy. The text stays as sent.
@@ -44,9 +46,9 @@ import { orderPaymentState } from './order-totals';
  * delivered message showing the older one, until its payment next changes.
  */
 
-export type OrderButtonAction = 'confirm' | 'deliver' | 'pay';
+export type OrderButtonAction = 'confirm' | 'deliver' | 'pay' | 'mix' | 'bake';
 
-const ACTIONS: readonly OrderButtonAction[] = ['confirm', 'deliver', 'pay'];
+const ACTIONS: readonly OrderButtonAction[] = ['confirm', 'deliver', 'pay', 'mix', 'bake'];
 
 /** How long a sent button is kept in step. */
 const TRACK_DAYS = 30;
@@ -63,6 +65,9 @@ export function orderButtonData(action: OrderButtonAction, orderId: number): str
       return `order_status:${orderId}:delivered`;
     case 'pay':
       return `order_pay:${orderId}:paid`;
+    case 'mix':
+    case 'bake':
+      return `order_asap:${orderId}:${action}`;
   }
 }
 
@@ -70,21 +75,29 @@ export function orderButtonData(action: OrderButtonAction, orderId: number): str
 export function parseOrderButton(
   data: string | undefined
 ): { orderId: number; action: OrderButtonAction } | null {
-  const m = data?.match(/^order_(?:status|pay):(\d+):\w+$/);
+  const m = data?.match(/^order_(?:status|pay|asap):(\d+):\w+$/);
   if (!m) return null;
   const orderId = Number(m[1]);
   const action = ACTIONS.find((a) => orderButtonData(a, orderId) === data);
   return action ? { orderId, action } : null;
 }
 
+/** What a button's rule reads of its order. */
+export type ButtonOrderState = {
+  status: string;
+  paid: boolean;
+  deliveryType: string;
+  deliveryDate: string | null;
+  mixingDay: string | null;
+};
+
 /**
  * Whether a button still does what it says: אשר while the order waits for
- * approval, נמסר while it is ready, שולם while it is delivered and not paid.
+ * approval, נמסר while it is ready, שולם while it is delivered and not paid,
+ * לישה and אפייה while the order is an open, undated בהקדם order that nobody
+ * has answered yet (a pending one is asked too).
  */
-export function orderButtonApplies(
-  action: OrderButtonAction,
-  order: { status: string; paid: boolean }
-): boolean {
+export function orderButtonApplies(action: OrderButtonAction, order: ButtonOrderState): boolean {
   switch (action) {
     case 'confirm':
       return order.status === 'pending';
@@ -92,6 +105,15 @@ export function orderButtonApplies(
       return order.status === 'ready';
     case 'pay':
       return order.status === 'delivered' && !order.paid;
+    case 'mix':
+    case 'bake':
+      return (
+        order.deliveryType === 'asap' &&
+        order.deliveryDate === null &&
+        order.status !== 'delivered' &&
+        order.status !== 'cancelled' &&
+        order.mixingDay === null
+      );
   }
 }
 
@@ -325,6 +347,9 @@ export async function refreshOrderButtons(orderIds: number[]): Promise<void> {
             callbackData: tgOrderButtons.callbackData,
             status: orders.status,
             paid: orders.paid,
+            deliveryType: orders.deliveryType,
+            deliveryDate: orders.deliveryDate,
+            mixingDay: orders.mixingDay,
           })
           .from(tgOrderButtons)
           .innerJoin(orders, eq(orders.id, tgOrderButtons.orderId))
@@ -364,7 +389,7 @@ export async function refreshOrderButtons(orderIds: number[]): Promise<void> {
   }
 }
 
-type ButtonRow = {
+type ButtonRow = ButtonOrderState & {
   id: number;
   chatId: string;
   messageId: number;
@@ -372,8 +397,6 @@ type ButtonRow = {
   action: OrderButtonAction;
   label: string;
   callbackData: string;
-  status: string;
-  paid: boolean;
 };
 
 /** One message: drop its buttons that no longer apply. Never throws. */

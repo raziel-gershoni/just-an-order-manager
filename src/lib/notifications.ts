@@ -562,6 +562,31 @@ export async function sendMorningSummary(
   });
 }
 
+/** The bread lines and their total, one line per bread type (Telegram HTML). */
+function breadTotalLines(bakeLines: BakeLine[], lang: 'en' | 'he', totalKey = 'notify.prep_total'): string[] {
+  const lines: string[] = [];
+  const byLabel = new Map<string, number>();
+  for (const l of bakeLines) byLabel.set(l.breadTypeName, (byLabel.get(l.breadTypeName) ?? 0) + l.quantity);
+  for (const [label, qty] of byLabel) lines.push(`${esc(label)}: ${qty} ${t('notify.loaves', lang)}`);
+  const total = bakeLines.reduce((s, l) => s + l.quantity, 0);
+  lines.push(`<b>${t(totalKey, lang)}:</b> ${total} ${t('notify.loaves', lang)}`);
+  return lines;
+}
+
+/** How much of each starter and tangzhong to prepare, whole grams; empty when there is nothing to prepare. */
+function prepSectionLines(prep: PrepLine[], lang: 'en' | 'he'): string[] {
+  if (prep.length === 0) return [];
+  const g = (grams: number) => `${Math.round(grams)}ג`;
+  const lines = ['', `<b>${t('notify.prep_heading', lang)}:</b>`];
+  for (const p of prep) {
+    const split = p.split
+      ? ` (${esc(p.split.flourName)} ${g(p.split.flourGrams)} · ${esc(p.split.liquidName)} ${g(p.split.liquidGrams)})`
+      : '';
+    lines.push(`${esc(p.name)} ${g(p.grams)}${split}`);
+  }
+  return lines;
+}
+
 /**
  * The day-before prep message (Telegram HTML): tomorrow's breads, then how much
  * of each starter and tangzhong to prepare. Grams are whole grams, like the
@@ -572,24 +597,35 @@ export function prepReminderText(
   bake: { lines: BakeLine[]; prep: PrepLine[] },
   lang: 'en' | 'he' = 'he'
 ): string {
-  const lines = [`<b>📋 ${t('notify.prep_title', lang)}</b>`, formatWeekdayShort(tomorrow), ''];
+  return [
+    `<b>📋 ${t('notify.prep_title', lang)}</b>`,
+    formatWeekdayShort(tomorrow),
+    '',
+    ...breadTotalLines(bake.lines, lang),
+    ...prepSectionLines(bake.prep, lang),
+  ].join('\n');
+}
 
-  const byLabel = new Map<string, number>();
-  for (const l of bake.lines) byLabel.set(l.breadTypeName, (byLabel.get(l.breadTypeName) ?? 0) + l.quantity);
-  for (const [label, qty] of byLabel) lines.push(`${esc(label)}: ${qty} ${t('notify.loaves', lang)}`);
-  const total = bake.lines.reduce((s, l) => s + l.quantity, 0);
-  lines.push(`<b>${t('notify.prep_total', lang)}:</b> ${total} ${t('notify.loaves', lang)}`);
-
-  if (bake.prep.length > 0) {
-    const g = (grams: number) => `${Math.round(grams)}ג`;
-    lines.push('', `<b>${t('notify.prep_heading', lang)}:</b>`);
-    for (const p of bake.prep) {
-      const split = p.split
-        ? ` (${esc(p.split.flourName)} ${g(p.split.flourGrams)} · ${esc(p.split.liquidName)} ${g(p.split.liquidGrams)})`
-        : '';
-      lines.push(`${esc(p.name)} ${g(p.grams)}${split}`);
-    }
+/**
+ * What a baker is told after answering a בהקדם order with a button (Telegram
+ * HTML). After לישה: how much starter and tangzhong to prepare and the mixing
+ * weights (`recipeBlock`, already HTML, from buildRecipeBlockForOrders). After
+ * אפייה: what to bake. The bread lines stand in when there is nothing else to
+ * show, so a reply is never empty.
+ */
+export function mixingReplyText(
+  kind: 'mix' | 'bake',
+  bake: { lines: BakeLine[]; prep: PrepLine[] },
+  recipeBlock: string,
+  lang: 'en' | 'he'
+): string {
+  if (kind === 'bake') {
+    return [`<b>🍞 ${t('mixing.reply_bake_title', lang)}</b>`, ...breadTotalLines(bake.lines, lang, 'mixing.reply_total')].join('\n');
   }
+  const prep = prepSectionLines(bake.prep, lang);
+  const lines = [`<b>🥣 ${t('mixing.reply_mix_title', lang)}</b>`, ...prep];
+  if (recipeBlock) lines.push('', recipeBlock);
+  if (prep.length === 0 && !recipeBlock) lines.push(...breadTotalLines(bake.lines, lang, 'mixing.reply_total'));
   return lines.join('\n');
 }
 

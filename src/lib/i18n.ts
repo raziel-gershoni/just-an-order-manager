@@ -95,6 +95,14 @@ const translations: Record<string, string> = {
   'mixing.note_approved': 'ההזמנה אושרה',
   'mixing.note_cleared': 'יום הלישה בוטל',
   'mixing.note_cleared_by': 'בוטל על ידי {name}',
+  // The bot's לישה / אפייה answer: the tap's toast and the reply to whoever tapped
+  'mixing.toast_mix': 'נרשם: לישה היום, אפייה מחר',
+  'mixing.toast_bake': 'נרשם: אפייה היום',
+  'mixing.toast_approved': 'ההזמנה אושרה',
+  'mixing.already_answered_anon': 'כבר נענה',
+  'mixing.reply_mix_title': 'לישה היום, אפייה מחר',
+  'mixing.reply_bake_title': 'אפייה היום',
+  'mixing.reply_total': 'סה"כ',
 
   // Order form
   'form.customer': 'לקוח',

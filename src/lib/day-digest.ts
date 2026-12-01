@@ -343,21 +343,14 @@ export function prepLinesFrom(
 }
 
 /**
- * Tomorrow's bake for the day-before prep reminder: bread lines and how much of
- * each starter and tangzhong to prepare. Only orders dated that day; undated
- * (בהקדם) ones stay in the morning message. Null when nothing is ordered.
+ * Bread lines and how much of each starter and tangzhong to prepare for these
+ * orders: the body of the prep reminder, and of the reply a baker gets after
+ * answering a בהקדם order. Null when the orders have no bread lines.
  */
-export async function prepBake(
+export async function bakeForOrders(
   groupId: number,
-  tomorrow: string
+  rows: { id: number; customerName: string }[]
 ): Promise<{ lines: BakeLine[]; prep: PrepLine[] } | null> {
-  const rows = await db
-    .select({ id: orders.id, customerName: customers.name })
-    .from(orders)
-    .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(and(eq(orders.groupId, groupId), eq(orders.deliveryDate, tomorrow), stillToBake()))
-    .orderBy(asc(orders.id));
-
   const lines = await bakeLines(rows);
   if (lines.length === 0) return null;
 
@@ -374,4 +367,23 @@ export async function prepBake(
     console.error(`[day-digest] prep block failed for group ${groupId}:`, err);
   }
   return { lines, prep };
+}
+
+/**
+ * Tomorrow's bake for the day-before prep reminder: bread lines and how much of
+ * each starter and tangzhong to prepare. Only orders dated that day; undated
+ * (בהקדם) ones stay in the morning message. Null when nothing is ordered.
+ */
+export async function prepBake(
+  groupId: number,
+  tomorrow: string
+): Promise<{ lines: BakeLine[]; prep: PrepLine[] } | null> {
+  const rows = await db
+    .select({ id: orders.id, customerName: customers.name })
+    .from(orders)
+    .innerJoin(customers, eq(orders.customerId, customers.id))
+    .where(and(eq(orders.groupId, groupId), eq(orders.deliveryDate, tomorrow), stillToBake()))
+    .orderBy(asc(orders.id));
+
+  return bakeForOrders(groupId, rows);
 }
