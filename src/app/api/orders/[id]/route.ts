@@ -1,7 +1,8 @@
 import { withGroup, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { db } from '@/db';
-import { breadAdditions, breadRecipeIngredients, breadRecipes, breadSizes, breadTypes, customerPhones, customers, orderItemAdditions, orderItems, orders, payments } from '@/db/schema';
+import { breadAdditions, breadRecipeIngredients, breadRecipes, breadSizes, breadTypes, customerPhones, customers, orderItemAdditions, orderItems, orders, payments, users } from '@/db/schema';
 import { eq, and, inArray, sql, asc } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod/v4';
 import { resolveDeliveryDate, todayStr } from '@/lib/date-utils';
 import { scaleRecipe, type Recipe, type ScaledRecipe } from '@/lib/recipe';
@@ -10,6 +11,8 @@ import { resolveAndPriceOrderLines, type ResolvedOrderLine } from '@/lib/order-l
 import { basketFingerprint } from '@/lib/order-fingerprint';
 import { buildNextOccurrenceView, parseNextChange, withoutSections } from '@/lib/order-next-change';
 import { orderPaymentsTotals, syncPrepaidFlag } from '@/lib/order-payments';
+import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
+import { refreshOrderButtonsAfterResponse } from '@/lib/order-buttons';
 
 function getOrderId(url: string): number {
   return Number(new URL(url).pathname.split('/').at(-1));
@@ -19,6 +22,7 @@ export const GET = withGroup(async (request, auth, groupId) => {
   const id = getOrderId(request.url);
   const role = auth.memberships.find((m) => m.groupId === groupId)?.role;
   const isBaker = role === 'baker';
+  const answerer = alias(users, 'mixing_answerer');
 
   const [found] = await db
     .select({
@@ -44,9 +48,13 @@ export const GET = withGroup(async (request, auth, groupId) => {
       customerCity: customers.city,
       customerDeliveryNotes: customers.deliveryNotes,
       nextChange: orders.nextChange,
+      mixingDay: orders.mixingDay,
+      mixingAnsweredBy: answerer.name,
+      mixingAnsweredAt: orders.mixingAnsweredAt,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(answerer, eq(orders.mixingAnsweredBy, answerer.id))
     .where(and(eq(orders.id, id), eq(orders.groupId, groupId)))
     .limit(1);
 
@@ -334,7 +342,29 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
 
   if (parsed.data.isRecurring !== undefined) {
     updateData.isRecurring = parsed.data.isRecurring;
+  } else if (parsed.data.deliveryType === 'asap') {
+    // A בהקדם order can't repeat, so turning one into בהקדם turns repeating off
+    // (the form does the same). Asking for both at once is refused below.
+    updateData.isRecurring = false;
   }
+
+  // The order as it will be after this save: stored row plus what the body
+  // changes. A refused edit writes nothing, so this runs before any write.
+  const nextType = parsed.data.deliveryType ?? order.deliveryType;
+  const nextDate = 'deliveryDate' in updateData ? (updateData.deliveryDate as string | null) : order.deliveryDate;
+  const nextRecurring = 'isRecurring' in updateData ? (updateData.isRecurring as boolean) : order.isRecurring;
+  const schedule = checkOrderSchedule({ deliveryType: nextType, deliveryDate: nextDate, isRecurring: nextRecurring });
+  if (!schedule.ok) return errorResponse(scheduleError(schedule.code), 400);
+
+  // An order that is no longer an undated בהקדם order has no mixing day to keep:
+  // the answer goes in this same UPDATE, and its question buttons are taken off
+  // below. One edited back into בהקדם later starts unanswered.
+  if (!(nextType === 'asap' && nextDate === null)) {
+    updateData.mixingDay = null;
+    updateData.mixingAnsweredBy = null;
+    updateData.mixingAnsweredAt = null;
+  }
+  const scheduleMoved = nextType !== order.deliveryType || nextDate !== order.deliveryDate;
 
   // A stopped repeat (or an order turned into בהקדם, which can't repeat) drops
   // its waiting change: kept hidden, it came back unannounced when the box was
@@ -385,6 +415,10 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
     .set(updateData)
     .where(eq(orders.id, id));
 
+  // The question buttons of an order that was asked and no longer is (or whose
+  // answer was just cleared) come off every copy, once the response has gone out.
+  if (scheduleMoved) await refreshOrderButtonsAfterResponse([id]);
+
   // Rewrite items only when they (or a pricing flag) changed — an identical
   // resend keeps the frozen rows + prices untouched. Lines are already validated.
   if (pricedLines) {
@@ -426,6 +460,7 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
   }
 
   // Return full order with items (matching GET format)
+  const answerer = alias(users, 'mixing_answerer');
   const [updated] = await db
     .select({
       id: orders.id,
@@ -446,9 +481,13 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
       additionsCharged: orders.additionsCharged,
       goodsSnapshot: orders.goodsSnapshot,
       pricingBreakdown: orders.pricingBreakdown,
+      mixingDay: orders.mixingDay,
+      mixingAnsweredBy: answerer.name,
+      mixingAnsweredAt: orders.mixingAnsweredAt,
     })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(answerer, eq(orders.mixingAnsweredBy, answerer.id))
     .where(eq(orders.id, id))
     .limit(1);
 

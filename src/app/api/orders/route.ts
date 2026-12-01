@@ -12,6 +12,7 @@ import { getNotifiablePhones } from '@/lib/customer-phones';
 import { priceOrderForWrite } from '@/lib/order-pricing';
 import { resolveAndPriceOrderLines } from '@/lib/order-lines';
 import { claimDraft, releaseDraft, attachDraftOrder } from '@/lib/order-drafts';
+import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
 
 export const GET = withGroup(async (request, _auth, groupId) => {
   const url = new URL(request.url);
@@ -192,6 +193,10 @@ export const POST = withGroup(async (request, auth, groupId) => {
   });
 
   const resolvedDate = resolveDeliveryDate(deliveryType, deliveryDate);
+
+  // Before the draft is claimed, so a refused save leaves the draft usable.
+  const schedule = checkOrderSchedule({ deliveryType, deliveryDate: resolvedDate, isRecurring: isRecurring ?? false });
+  if (!schedule.ok) return errorResponse(scheduleError(schedule.code), 400);
 
   // A draft read from a message becomes one order only: the claim is a single
   // conditional update, so a second save (a re-opened link, a double tap) gets

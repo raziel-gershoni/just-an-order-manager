@@ -81,6 +81,8 @@ const translations: Record<string, string> = {
   'orders.for_this_order': '?עבור הזמנה זו',
   'orders.created': '!הזמנה נוצרה',
   'orders.create_failed': 'יצירת ההזמנה נכשלה',
+  'orders.err_date_required': 'חסר תאריך להזמנה. בחרו יום או סמנו בהקדם',
+  'orders.err_asap_not_recurring': 'הזמנה בהקדם לא יכולה להיות שבועית קבועה',
 
   // Order form
   'form.customer': 'לקוח',
