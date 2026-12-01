@@ -13,6 +13,7 @@ import { buildNextOccurrenceView, parseNextChange, withoutSections } from '@/lib
 import { orderPaymentsTotals, syncPrepaidFlag } from '@/lib/order-payments';
 import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
 import { refreshOrderButtonsAfterResponse } from '@/lib/order-buttons';
+import { askAsapQuestion } from '@/lib/asap-question';
 
 function getOrderId(url: string): number {
   return Number(new URL(url).pathname.split('/').at(-1));
@@ -456,6 +457,17 @@ export const PATCH = withGroup(async (request, auth, groupId) => {
     }
     if (additionInserts.length > 0) {
       await db.insert(orderItemAdditions).values(additionInserts);
+    }
+  }
+
+  // An order edited into an undated בהקדם order starts unanswered and is asked
+  // at once (after its items are saved, so the message shows them). A failed
+  // question never fails the edit.
+  if (nextType === 'asap' && nextDate === null && !(order.deliveryType === 'asap' && order.deliveryDate === null)) {
+    try {
+      await askAsapQuestion(groupId, todayStr(), [id]);
+    } catch (err) {
+      console.error('[asap-question] asking about an order edited into בהקדם failed', { orderId: id }, err);
     }
   }
 

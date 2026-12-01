@@ -117,6 +117,30 @@ async function sendToRecipients(
   return { sent, failed };
 }
 
+/**
+ * The new-order message's buttons: אשר, and for a בהקדם order the question's
+ * row under it (only the answers allowed today, none when neither is).
+ */
+export function newOrderKeyboard(orderId: number, asapAsk?: { mix: boolean; bake: boolean }): InlineKeyboard {
+  const keyboard = new InlineKeyboard().text('אשר ✅', orderButtonData('confirm', orderId));
+  if (asapAsk && (asapAsk.mix || asapAsk.bake)) {
+    keyboard.row();
+    if (asapAsk.mix) keyboard.text(t('mixing.q_mix_today'), orderButtonData('mix', orderId));
+    if (asapAsk.bake) keyboard.text(t('mixing.q_bake_today'), orderButtonData('bake', orderId));
+  }
+  return keyboard;
+}
+
+/** Sends the לישה / אפייה question to the bakers and the owner (the prep reminder's people). */
+export async function sendAsapQuestion(
+  groupId: number,
+  text: (lang: Lang) => string,
+  keyboard: InlineKeyboard
+): Promise<{ sent: number; failed: number }> {
+  const recipients = await getRecipientsByRole(groupId, ['baker']);
+  return sendToRecipients(recipients, text, keyboard);
+}
+
 export async function notifyNewOrder(
   groupId: number,
   orderId: number,
@@ -140,11 +164,12 @@ export async function notifyNewOrder(
     nextChange?: 'applied' | 'failed' | null;
     /** A renewal made by skipping a week: the day that was skipped. */
     skippedDate?: string | null;
+    /** A בהקדם order: the answers allowed today, asked in a row under אשר. */
+    asapAsk?: { mix: boolean; bake: boolean };
   }
 ) {
   const recipients = await getRecipientsByRole(groupId, ['baker']);
-  const keyboard = new InlineKeyboard()
-    .text('אשר ✅', orderButtonData('confirm', orderId));
+  const keyboard = newOrderKeyboard(orderId, order.asapAsk);
 
   await sendToRecipients(recipients, (lang) => {
     const lines = order.isRenewal

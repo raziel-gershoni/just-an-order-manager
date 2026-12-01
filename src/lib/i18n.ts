@@ -103,6 +103,16 @@ const translations: Record<string, string> = {
   'mixing.reply_mix_title': 'לישה היום, אפייה מחר',
   'mixing.reply_bake_title': 'אפייה היום',
   'mixing.reply_total': 'סה"כ',
+  // The question about open בהקדם orders (src/lib/asap-question.ts)
+  'mixing.q_title': 'לישה או אפייה היום? הזמנות בהקדם שעוד לא נענו',
+  'mixing.q_title_one': 'לישה או אפייה היום? הזמנה בהקדם',
+  'mixing.q_key': 'לישה היום: אופים מחר. אפייה היום: הבצק כבר מחכה.',
+  'mixing.q_pending': '⏳ ממתינה לאישור',
+  'mixing.q_more': 'ועוד {n}',
+  'mixing.q_mix': 'לישה',
+  'mixing.q_bake': 'אפייה',
+  'mixing.q_mix_today': 'לישה היום',
+  'mixing.q_bake_today': 'אפייה היום',
 
   // Order form
   'form.customer': 'לקוח',

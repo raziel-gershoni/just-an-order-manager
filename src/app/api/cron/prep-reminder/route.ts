@@ -6,6 +6,7 @@ import { sendPrepReminder } from '@/lib/notifications';
 import { prepBake } from '@/lib/day-digest';
 import { prepSlotSends } from '@/lib/prep-reminder';
 import { restDays } from '@/lib/rest-days';
+import { askAsapQuestion } from '@/lib/asap-question';
 
 export const maxDuration = 60;
 
@@ -37,7 +38,7 @@ async function handler(request: Request) {
     return NextResponse.json({ ok: false, error: 'load-groups-failed' });
   }
 
-  const stats = { total: allGroups.length, sent: 0, skipped: 0, offSlot: 0, failed: 0, notified: 0, notifyFailed: 0 };
+  const stats = { total: allGroups.length, sent: 0, skipped: 0, offSlot: 0, failed: 0, notified: 0, notifyFailed: 0, asked: 0, askFailed: 0 };
   for (const group of allGroups) {
     try {
       const rest = await restDays(group.id, today, tomorrow);
@@ -45,6 +46,16 @@ async function handler(request: Request) {
         stats.offSlot++;
         console.log(`[cron/prep-reminder] group ${group.id}: not a sending slot (${today}, hour ${hour})`);
         continue;
+      }
+      // The לישה / אפייה question has its own try/catch and runs before the
+      // "nothing tomorrow" skip below, so a bakery with nothing dated tomorrow is still asked.
+      try {
+        const q = await askAsapQuestion(group.id, today);
+        stats.asked += q.asked;
+        stats.askFailed += q.failed;
+      } catch (err) {
+        stats.askFailed++;
+        console.error(`[asap-question] group ${group.id} failed:`, err);
       }
       const bake = await prepBake(group.id, tomorrow);
       if (!bake) {

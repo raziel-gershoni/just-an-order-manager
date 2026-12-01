@@ -5,7 +5,7 @@ import { orders, orderItems, customers, breadTypes, breadSizes, breadAdditions, 
 import { eq, and, asc, desc, gte, lte, inArray, notInArray, sql } from 'drizzle-orm';
 import { formatItemLine, formatItemLabel, formatStaffItemLabel } from '@/lib/order-display';
 import { z } from 'zod/v4';
-import { resolveDeliveryDate, todayStr } from '@/lib/date-utils';
+import { addDaysStr, resolveDeliveryDate, todayStr } from '@/lib/date-utils';
 import { getOrderDisplay } from '@/lib/asap';
 import { notifyNewOrder, notifyCustomerWhatsApp } from '@/lib/notifications';
 import { getNotifiablePhones } from '@/lib/customer-phones';
@@ -13,6 +13,7 @@ import { priceOrderForWrite } from '@/lib/order-pricing';
 import { resolveAndPriceOrderLines } from '@/lib/order-lines';
 import { claimDraft, releaseDraft, attachDraftOrder } from '@/lib/order-drafts';
 import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
+import { mixingAnswersToday, restDays } from '@/lib/rest-days';
 
 export const GET = withGroup(async (request, _auth, groupId) => {
   const url = new URL(request.url);
@@ -271,11 +272,23 @@ export const POST = withGroup(async (request, auth, groupId) => {
     quantity: l.quantity,
   }));
 
+  // A בהקדם order is asked לישה / אפייה on its own new-order message, with the
+  // answers allowed today. A failed rest-day read sends the message without the row.
+  let asapAsk: { mix: boolean; bake: boolean } | undefined;
+  if (deliveryType === 'asap' && resolvedDate === null) {
+    try {
+      const today = todayStr();
+      asapAsk = mixingAnswersToday(today, await restDays(groupId, addDaysStr(today, -1), addDaysStr(today, 1)));
+    } catch (err) {
+      console.error('[asap-question] rest days unreadable, new order sent without the question', { orderId: order.id }, err);
+    }
+  }
   await notifyNewOrder(groupId, order.id, {
     customerName: customer.name,
     items: staffItems,
     deliveryDate: resolvedDate,
     notes: notes ?? null,
+    asapAsk,
   });
 
   // WhatsApp notification to customer — name only, no weight, to notifiable phones
