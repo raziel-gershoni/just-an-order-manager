@@ -10,6 +10,8 @@ import type { BakeLine, PrepLine } from './day-digest';
 import { sendWhatsAppTemplate } from './whatsapp';
 import { addDaysStr, daysAgoLabel, formatWeekdayShort } from './date-utils';
 import { siteBaseUrl } from './site-url';
+import { orderStaffSummary } from './order-staff-summary';
+import { bakeDayOf } from './bake-day';
 import type { InboundContent, InboundItem, MediaKind } from './whatsapp-inbound';
 import type { InlineKeyboardMarkup } from 'grammy/types';
 import {
@@ -452,6 +454,75 @@ export async function notifyOrderDelivered(groupId: number, orderId: number): Pr
     delivered.map((d) => ({ ...d, message: drawn.get(d.language) as DeliveredMessage }))
   );
   return { sent, failed };
+}
+
+export interface CancelledNotice {
+  customerName: string;
+  /** One staff line per item, as `orderStaffSummary` makes them. */
+  items: string[];
+  deliveryDate: string | null;
+  isAsap: boolean;
+  /** For a בהקדם order, its baking day once the mixing day is answered (`bakeDayOf`). */
+  bakeDay: string | null;
+  /** A weekly order: cancelling it ends the repeat. */
+  recurringStopped: boolean;
+  /** Who cancelled; null when unknown. */
+  byName: string | null;
+}
+
+/** The cancelled-order message, in HTML: laid out like the new-order message, so the two read as a pair. */
+export function cancelledText(n: CancelledNotice, lang: Lang): string {
+  const lines = [`<b>❌ ${t('notify.order_cancelled', lang)}</b>`, ``];
+  lines.push(`<b>${t('notify.customer', lang)}:</b> ${esc(n.customerName)}`);
+  for (const item of n.items) lines.push(`  • ${esc(item)}`);
+  let when: string;
+  if (n.deliveryDate) when = formatWeekdayShort(n.deliveryDate);
+  else if (n.isAsap && n.bakeDay) {
+    when = `${t('delivery.asap', lang)} · ${t('notify.bake_on', lang).replace('{date}', formatWeekdayShort(n.bakeDay))}`;
+  } else when = t('delivery.asap', lang);
+  lines.push(`<b>${t('notify.delivery_date', lang)}:</b> ${when}`);
+  if (n.recurringStopped) lines.push(`🔁 ${t('orders.recurring_stopped', lang)}`);
+  if (n.byName) lines.push(t('notify.cancelled_by', lang).replace('{name}', esc(n.byName)));
+  return lines.join('\n');
+}
+
+/**
+ * ❌ to the owner, the managers and the bakers when an order is cancelled, the
+ * one who cancelled included (like the new-order and delivered messages). No
+ * buttons: the order's buttons on earlier messages come off by themselves
+ * (src/lib/order-buttons.ts).
+ */
+export async function notifyOrderCancelled(
+  groupId: number,
+  order: { id: number; deliveryDate: string | null; deliveryType: string; mixingDay: string | null; isRecurring: boolean },
+  byUserId?: number
+): Promise<{ sent: number; failed: number }> {
+  const summary = await orderStaffSummary(order.id);
+  if (!summary) {
+    console.warn('[notify] cancelled order not found, no message sent', { orderId: order.id });
+    return { sent: 0, failed: 0 };
+  }
+  // The name is a nicety: failing to read it must not cost the message.
+  let byName: string | null = null;
+  if (byUserId) {
+    try {
+      const [by] = await db.select({ name: users.name }).from(users).where(eq(users.id, byUserId));
+      byName = by?.name || null;
+    } catch (err) {
+      console.error('[notify] could not read who cancelled, sending without the name', { orderId: order.id, byUserId }, err);
+    }
+  }
+  const notice: CancelledNotice = {
+    customerName: summary.customerName,
+    items: summary.itemLines,
+    deliveryDate: order.deliveryDate,
+    isAsap: order.deliveryType === 'asap',
+    bakeDay: bakeDayOf(order),
+    recurringStopped: order.isRecurring,
+    byName,
+  };
+  const recipients = await getRecipientsByRole(groupId, ['manager', 'baker']);
+  return sendToRecipients(recipients, (lang) => cancelledText(notice, lang));
 }
 
 /**

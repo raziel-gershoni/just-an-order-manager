@@ -4,7 +4,7 @@ import { eq, and, sql } from 'drizzle-orm';
 import { ORDER_STATUS_TRANSITIONS } from './constants';
 import { addDaysStr, todayStr } from './date-utils';
 import { orderStaffSummary } from './order-staff-summary';
-import { notifyOrderReady, notifyOrderDelivered, notifyCustomerWhatsApp } from './notifications';
+import { notifyOrderReady, notifyOrderDelivered, notifyOrderCancelled, notifyCustomerWhatsApp } from './notifications';
 import { getNotifiablePhones } from './customer-phones';
 import {
   ensureOrderCharge,
@@ -40,12 +40,15 @@ export type TransitionResult =
  * @param opts.holdPrepayment  on cancel, leave money paid in advance on the
  *   order for the caller to move (skipping a week) instead of releasing it
  * @param opts.actorUserId  who changed the status; recorded as the one who
- *   answered an unanswered בהקדם order marked baking or ready
+ *   answered an unanswered בהקדם order marked baking or ready, and named in
+ *   the cancelled message
+ * @param opts.notifyStaff  send the owner, managers and bakers the cancelled
+ *   message on cancel (default true; skipping a week says it its own way)
  */
 export async function transitionOrderStatus(
   order: OrderRow,
   newStatus: string,
-  opts: { notifyCustomer?: boolean; holdPrepayment?: boolean; actorUserId?: number } = {}
+  opts: { notifyCustomer?: boolean; holdPrepayment?: boolean; actorUserId?: number; notifyStaff?: boolean } = {}
 ): Promise<TransitionResult> {
   const shouldNotify = opts.notifyCustomer !== false;
 
@@ -146,6 +149,16 @@ export async function transitionOrderStatus(
     }
   }
 
+  if (newStatus === 'cancelled' && opts.notifyStaff !== false) {
+    // The owner, managers and bakers hear of every cancel, so nobody bakes it.
+    // The pre-change row: a plain cancel of a weekly order ends the repeat.
+    try {
+      await notifyOrderCancelled(order.groupId, order, opts.actorUserId);
+    } catch (err) {
+      console.error(`Failed to send the cancelled message for order ${order.id}:`, err);
+    }
+  }
+
   if (newStatus === 'cancelled' && shouldNotify) {
     try {
       const phones = await getNotifiablePhones(order.customerId);
@@ -170,8 +183,10 @@ export async function transitionOrderStatus(
  * and a change planned from that date applies.
  *
  * Nothing is charged, and the customer gets no "your order was cancelled"
- * message: they asked for the week off. Plain cancel stays what it was, the
- * end of the repeat. A week paid in advance hands its money to the next order;
+ * message: they asked for the week off. The staff get no cancelled message
+ * either: the next order's renewal message names the skipped day. Plain
+ * cancel stays what it was, the end of the repeat. A week paid in advance
+ * hands its money to the next order;
  * if that order could not be made, the money stays as credit, as on cancel.
  *
  * `nextRecurringOrderId` is null if the cancel went through but the next order
@@ -184,6 +199,7 @@ export async function skipRecurringOccurrence(order: OrderRow): Promise<Transiti
   const result = await transitionOrderStatus(order, 'cancelled', {
     notifyCustomer: false,
     holdPrepayment: true,
+    notifyStaff: false,
   });
   if (!result.ok) return result;
   const nextRecurringOrderId = await createNextRecurringOrder(order, { skipped: true });

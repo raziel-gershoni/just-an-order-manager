@@ -13,11 +13,12 @@ import { formatItemLineForStaff } from './order-display';
 
 /**
  * Who an order is for and what is in it, as the staff's Telegram messages about
- * it show (ready, delivered). Null when the order or its customer is gone.
+ * it show: one line (ready, delivered) or a line per item (cancelled). Null when
+ * the order or its customer is gone.
  */
 export async function orderStaffSummary(
   orderId: number
-): Promise<{ customerName: string; itemsSummary: string } | null> {
+): Promise<{ customerName: string; itemsSummary: string; itemLines: string[] } | null> {
   const [customer] = await db
     .select({ name: customers.name })
     .from(orders)
@@ -55,10 +56,8 @@ export async function orderStaffSummary(
     additionsByItem[a.orderItemId].push(a.name);
   }
 
-  return {
-    customerName: customer.name,
-    itemsSummary: itemRows
-      .map((i) => formatItemLineForStaff(i.quantity, i.breadTypeName, i.sizeName, i.weightGrams, additionsByItem[i.id]))
-      .join(', '),
-  };
+  const itemLines = itemRows.map((i) =>
+    formatItemLineForStaff(i.quantity, i.breadTypeName, i.sizeName, i.weightGrams, additionsByItem[i.id])
+  );
+  return { customerName: customer.name, itemsSummary: itemLines.join(', '), itemLines };
 }
