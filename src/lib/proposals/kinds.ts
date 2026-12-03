@@ -8,7 +8,7 @@ import {
   ingredientPrices,
   homeMadeIngredients,
 } from '@/db/schema';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { t } from '@/lib/i18n';
 import { PRICE_INPUT, canonicalOverridePrice } from '@/lib/pricing';
 import { KIND_DISPLAY_ORDER, type IngredientKind, type Recipe } from '@/lib/recipe';
@@ -26,6 +26,9 @@ import {
   deleteHomeMade,
   checkHomeMade,
   saveBreadSteps,
+  createSize,
+  renameSize,
+  addSizeToBread,
   hasControlChars,
   type RecipeInput,
   type WriteResult,
@@ -656,6 +659,187 @@ async function prepareBreadSteps(groupId: number, input: Of<'bread_steps'>): Pro
   };
 }
 
+// ---- new_size, size_name, bread_size ----
+
+const NAME_TAKEN = 'A size with that name already exists';
+const BAD_PRICE = 'Price must look like 35 or 35.50';
+
+/** Another size of the bakery (not `exceptId`) whose name is the same, trimmed and case-insensitive. */
+async function sizeNameTaken(groupId: number, name: string, exceptId?: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: breadSizes.id })
+    .from(breadSizes)
+    .where(
+      and(
+        eq(breadSizes.groupId, groupId),
+        sql`lower(trim(${breadSizes.name})) = ${name.trim().toLowerCase()}`,
+        exceptId === undefined ? undefined : ne(breadSizes.id, exceptId)
+      )
+    )
+    .limit(1);
+  return !!row;
+}
+
+async function existingBreadIds(groupId: number, ids: number[]): Promise<Set<number>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: breadTypes.id })
+    .from(breadTypes)
+    .where(and(eq(breadTypes.groupId, groupId), inArray(breadTypes.id, ids)));
+  return new Set(rows.map((r) => r.id));
+}
+
+async function readNewSize(groupId: number, target: Record<string, unknown>) {
+  const ids = (target.breadTypeIds as number[] | undefined) ?? [];
+  const have = await existingBreadIds(groupId, ids);
+  return {
+    nameTaken: await sizeNameTaken(groupId, String(target.name)),
+    breads: ids.map((id) => ({ id, exists: have.has(id) })),
+  };
+}
+
+async function prepareNewSize(groupId: number, input: Of<'new_size'>): Promise<Prep> {
+  if (hasControlChars(input.name)) return fail('Size name cannot contain line breaks or control characters');
+  const listed = input.breads ?? [];
+  for (const p of [input.price, ...listed.map((b) => b.price).filter((p): p is string => p !== undefined)]) {
+    if (!PRICE_INPUT.test(p)) return fail(BAD_PRICE);
+    if (tooBig(p)) return fail(OVER_MAX);
+  }
+  const ids = listed.map((b) => b.breadTypeId);
+  if (new Set(ids).size !== ids.length) return fail('The same bread is listed twice');
+  const names = new Map<number, string>();
+  if (ids.length > 0) {
+    const rows = await db
+      .select({ id: breadTypes.id, name: breadTypes.name })
+      .from(breadTypes)
+      .where(and(eq(breadTypes.groupId, groupId), inArray(breadTypes.id, ids)));
+    for (const r of rows) names.set(r.id, r.name);
+    if (names.size !== ids.length) return fail(NOT_FOUND);
+  }
+  if (await sizeNameTaken(groupId, input.name)) return fail(NAME_TAKEN);
+
+  const price = priceStr(input.price);
+  const breads = listed.map((b) => {
+    const canon = b.price === undefined ? '' : canonicalOverridePrice(b.price, price);
+    return { breadTypeId: b.breadTypeId, priceOverride: canon === '' ? null : canon };
+  });
+  const lines = [fill('proposal.new_size', { name: input.name, weight: input.weightGrams, price: money(price) })];
+  if (breads.length > 0) {
+    const list = breads
+      .map((b) => {
+        const n = names.get(b.breadTypeId) ?? '';
+        return b.priceOverride === null ? n : `${n} (₪${money(b.priceOverride)})`;
+      })
+      .join(', ');
+    lines.push(fill('proposal.new_size_breads', { breads: list }));
+  }
+  return {
+    ok: true,
+    prepared: {
+      target: { name: input.name, breadTypeIds: ids },
+      before: { nameTaken: false, breads: ids.map((id) => ({ id, exists: true })) },
+      after: { name: input.name, weightGrams: input.weightGrams, price, breads },
+      summaryHe: lines.join('\n'),
+    },
+  };
+}
+
+async function applyNewSize(groupId: number, _target: Record<string, unknown>, after: unknown) {
+  const a = after as {
+    name: string;
+    weightGrams: number;
+    price: string;
+    breads: { breadTypeId: number; priceOverride: string | null }[];
+  };
+  const r = await createSize(groupId, { name: a.name, weightGrams: a.weightGrams, price: a.price }, a.breads);
+  return r.ok ? { ok: true as const } : r;
+}
+
+async function readSizeName(groupId: number, target: Record<string, unknown>) {
+  const size = await findSize(groupId, Number(target.breadSizeId));
+  if (!size) return MISSING;
+  return { name: size.name, nameTaken: await sizeNameTaken(groupId, String(target.name), size.id) };
+}
+
+async function prepareSizeName(groupId: number, input: Of<'size_name'>): Promise<Prep> {
+  if (hasControlChars(input.name)) return fail('Size name cannot contain line breaks or control characters');
+  const size = await findSize(groupId, input.breadSizeId);
+  if (!size) return fail(NOT_FOUND);
+  if (size.name === input.name) return fail(ALREADY);
+  if (await sizeNameTaken(groupId, input.name, size.id)) return fail(NAME_TAKEN);
+  return {
+    ok: true,
+    prepared: {
+      target: { breadSizeId: input.breadSizeId, name: input.name },
+      before: { name: size.name, nameTaken: false },
+      after: { name: input.name },
+      summaryHe: fill('proposal.size_name', { from: size.name, to: input.name }),
+    },
+  };
+}
+
+async function readBreadSize(groupId: number, target: Record<string, unknown>) {
+  const breadTypeId = Number(target.breadTypeId);
+  const breadSizeId = Number(target.breadSizeId);
+  const [size] = await db
+    .select({
+      name: breadSizes.name,
+      price: breadSizes.price,
+      weightGrams: breadSizes.weightGrams,
+      active: breadSizes.isActive,
+    })
+    .from(breadSizes)
+    .where(and(eq(breadSizes.id, breadSizeId), eq(breadSizes.groupId, groupId)))
+    .limit(1);
+  if (!size || !(await findBread(groupId, breadTypeId))) return MISSING;
+  const [link] = await db
+    .select({ id: breadTypeSizes.breadSizeId })
+    .from(breadTypeSizes)
+    .where(and(eq(breadTypeSizes.breadTypeId, breadTypeId), eq(breadTypeSizes.breadSizeId, breadSizeId)))
+    .limit(1);
+  return { linked: !!link, name: size.name, price: priceStr(size.price), weightGrams: size.weightGrams, active: size.active };
+}
+
+async function prepareBreadSize(groupId: number, input: Of<'bread_size'>): Promise<Prep> {
+  if (input.price !== undefined) {
+    if (!PRICE_INPUT.test(input.price)) return fail(BAD_PRICE);
+    if (tooBig(input.price)) return fail(OVER_MAX);
+  }
+  const bread = await findBread(groupId, input.breadTypeId);
+  const before = await readBreadSize(groupId, { breadTypeId: input.breadTypeId, breadSizeId: input.breadSizeId });
+  if (!bread || 'missing' in before) return fail(NOT_FOUND);
+  if (!before.active) return fail('That size is turned off in the app; turn it on there first');
+  if (before.linked) return fail('That bread already offers this size');
+
+  const canon = input.price === undefined ? '' : canonicalOverridePrice(input.price, before.price);
+  const priceOverride = canon === '' ? null : canon;
+  const to = money(priceOverride ?? before.price);
+  const head =
+    before.weightGrams === null
+      ? fill('proposal.bread_size_no_weight', { size: before.name, bread: bread.name, to })
+      : fill('proposal.bread_size', { size: before.name, weight: before.weightGrams, bread: bread.name, to });
+  return {
+    ok: true,
+    prepared: {
+      target: { breadTypeId: input.breadTypeId, breadSizeId: input.breadSizeId },
+      before,
+      after: { priceOverride },
+      summaryHe: head + (priceOverride === null ? '' : fill('proposal.bread_size_own', { base: money(before.price) })),
+    },
+  };
+}
+
+async function applyBreadSize(groupId: number, target: Record<string, unknown>, after: unknown) {
+  const r = await addSizeToBread(
+    groupId,
+    Number(target.breadTypeId),
+    Number(target.breadSizeId),
+    (after as { priceOverride: string | null }).priceOverride
+  );
+  if (!r.ok) return r;
+  return r.alreadyEnabled ? { ok: false as const, status: 400 as const, error: 'Already offered' } : { ok: true as const };
+}
+
 // ---- The table ----
 
 export const KINDS: Record<ProposalKind, KindHandler> = {
@@ -723,5 +907,20 @@ export const KINDS: Record<ProposalKind, KindHandler> = {
     prepare: (g, i) => prepareBreadSteps(g, i as Of<'bread_steps'>),
     readBefore: (g, target) => readBreadSteps(g, Number(target.breadTypeId)),
     apply: (g, target, after) => saveBreadSteps(g, Number(target.breadTypeId), (after as { steps: BreadStep[] }).steps),
+  },
+  new_size: {
+    prepare: (g, i) => prepareNewSize(g, i as Of<'new_size'>),
+    readBefore: readNewSize,
+    apply: applyNewSize,
+  },
+  size_name: {
+    prepare: (g, i) => prepareSizeName(g, i as Of<'size_name'>),
+    readBefore: readSizeName,
+    apply: (g, target, after) => renameSize(g, Number(target.breadSizeId), (after as { name: string }).name),
+  },
+  bread_size: {
+    prepare: (g, i) => prepareBreadSize(g, i as Of<'bread_size'>),
+    readBefore: readBreadSize,
+    apply: applyBreadSize,
   },
 };

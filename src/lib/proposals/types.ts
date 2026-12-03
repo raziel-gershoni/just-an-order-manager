@@ -8,7 +8,7 @@ import { breadStepsInputSchema } from '@/lib/bread-steps';
  * tool per kind) and the one place the proposal engine's kinds are typed.
  */
 
-export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made' | 'bread_steps';
+export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made' | 'bread_steps' | 'new_size' | 'size_name' | 'bread_size';
 
 const id = z.number().int().positive();
 const price = z.string().regex(PRICE_INPUT);
@@ -78,6 +78,17 @@ export const homeMadeRemovalProposalSchema = z.object({
 
 export const breadStepsProposalSchema = z.object({ breadTypeId: id, steps: breadStepsInputSchema });
 
+export const newSizeProposalSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  weightGrams: z.number().int().positive(),
+  price,
+  breads: z.array(z.object({ breadTypeId: id, price: price.optional() })).max(50).optional(),
+});
+
+export const sizeNameProposalSchema = z.object({ breadSizeId: id, name: z.string().trim().min(1).max(100) });
+
+export const breadSizeProposalSchema = z.object({ breadTypeId: id, breadSizeId: id, price: price.optional() });
+
 export type ProposalInput =
   | ({ kind: 'recipe' } & z.infer<typeof recipeProposalSchema>)
   | ({ kind: 'size_price' } & z.infer<typeof sizePriceProposalSchema>)
@@ -86,7 +97,10 @@ export type ProposalInput =
   | ({ kind: 'ingredient_price' } & z.infer<typeof ingredientPriceProposalSchema>)
   | ({ kind: 'home_made' } & z.infer<typeof homeMadeProposalSchema>)
   | ({ kind: 'home_made'; remove: true } & z.infer<typeof homeMadeRemovalProposalSchema>)
-  | ({ kind: 'bread_steps' } & z.infer<typeof breadStepsProposalSchema>);
+  | ({ kind: 'bread_steps' } & z.infer<typeof breadStepsProposalSchema>)
+  | ({ kind: 'new_size' } & z.infer<typeof newSizeProposalSchema>)
+  | ({ kind: 'size_name' } & z.infer<typeof sizeNameProposalSchema>)
+  | ({ kind: 'bread_size' } & z.infer<typeof breadSizeProposalSchema>);
 
 export type Prepared = {
   /** Ids that say what the proposal is about: kept so approval re-reads the same thing. */

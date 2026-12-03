@@ -82,6 +82,9 @@ export const proposalKindEnum = pgEnum('change_proposal_kind', [
   'ingredient_price',
   'home_made',
   'bread_steps',
+  'new_size',
+  'size_name',
+  'bread_size',
 ]);
 
 export const proposalStatusEnum = pgEnum('change_proposal_status', [
