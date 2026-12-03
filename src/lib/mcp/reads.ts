@@ -68,7 +68,29 @@ export interface BreadView {
   steps: BreadStep[];
 }
 
-export async function listBreads(groupId: number): Promise<{ additionsSurcharge: string; breads: BreadView[] }> {
+export interface SizeView {
+  id: number;
+  name: string;
+  weightGrams: number | null;
+  price: string;
+  active: boolean;
+}
+
+export async function listBreads(
+  groupId: number
+): Promise<{ additionsSurcharge: string; sizes: SizeView[]; breads: BreadView[] }> {
+  const sizeRows = await db
+    .select({
+      id: breadSizes.id,
+      name: breadSizes.name,
+      weightGrams: breadSizes.weightGrams,
+      price: breadSizes.price,
+      active: breadSizes.isActive,
+    })
+    .from(breadSizes)
+    .where(eq(breadSizes.groupId, groupId))
+    .orderBy(asc(breadSizes.sortOrder), asc(breadSizes.id));
+  const sizes: SizeView[] = sizeRows.map((s) => ({ ...s, price: money(Number(s.price)) }));
   const types = await db
     .select()
     .from(breadTypes)
@@ -79,7 +101,7 @@ export async function listBreads(groupId: number): Promise<{ additionsSurcharge:
     .from(groups)
     .where(eq(groups.id, groupId));
   const additionsSurcharge = Number(group?.additionsSurcharge ?? 0).toFixed(2);
-  if (types.length === 0) return { additionsSurcharge, breads: [] };
+  if (types.length === 0) return { additionsSurcharge, sizes, breads: [] };
 
   const typeIds = types.map((t) => t.id);
   const [links, tiers, additions, stepsByBread] = await Promise.all([
@@ -154,7 +176,7 @@ export async function listBreads(groupId: number): Promise<{ additionsSurcharge:
       steps: stepsByBread.get(type.id) ?? [],
     };
   });
-  return { additionsSurcharge, breads };
+  return { additionsSurcharge, sizes, breads };
 }
 
 // ---- get_recipes ----

@@ -7,9 +7,12 @@ import {
   breadStepsProposalSchema,
   dealProposalSchema,
   homeMadeProposalSchema,
+  breadSizeProposalSchema,
   homeMadeRemovalProposalSchema,
   ingredientPriceProposalSchema,
+  newSizeProposalSchema,
   recipeProposalSchema,
+  sizeNameProposalSchema,
   sizePriceProposalSchema,
   type ProposalInput,
 } from '@/lib/proposals/types';
@@ -23,7 +26,7 @@ import {
 } from './reads';
 
 /**
- * The bakery MCP server: five read tools and eight propose tools, bound to one
+ * The bakery MCP server: five read tools and eleven propose tools, bound to one
  * bakery. A propose tool stores a pending proposal and changes nothing; only the
  * owner's approval on the chat's card applies it (see the decision route), and
  * there is deliberately no tool that approves or rejects.
@@ -105,7 +108,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'Every bread of the bakery, inactive ones included (marked active:false), with its sizes (id, weight, the size\'s own price, ' +
           'this bread\'s own price override if any, and the price that applies), its quantity deals (dealScope "size" is the size-wide deal ' +
           'for a size this bread offers, "bread" is a deal for this bread alone and wins over the size-wide one at the same quantity), ' +
-          'its additions, and its don\'t-forget steps (step + purpose, in order). Also the additions surcharge. Ids are used by the propose tools. ' + MONEY,
+          'its additions, and its don\'t-forget steps (step + purpose, in order). Also the additions surcharge, and a top-level sizes list: every size of the bakery (id, name, weight, price, active), including sizes on no bread and sizes that are turned off. Ids are used by the propose tools. ' + MONEY,
         z.object({}),
         () => listBreads(groupId)
       );
@@ -214,6 +217,31 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
           `An empty list removes all of them. Up to ${MAX_BREAD_STEPS} steps; step up to ${MAX_STEP_LENGTH} characters, purpose up to ${MAX_PURPOSE_LENGTH}, no line breaks. ` + IDS,
         breadStepsProposalSchema,
         (args: z.infer<typeof breadStepsProposalSchema>) => ({ kind: 'bread_steps', ...args })
+      );
+      propose(
+        'propose_new_size',
+        'Propose a new size',
+        'Add a new size (name, weight in grams, price), optionally offered on some breads at once through breads: [{ breadTypeId, price? }]. ' +
+          'The weight is required. A bread\'s price is optional: leaving it out means the size\'s price applies to that bread. ' +
+          'Do not list the same bread twice. Changing a size\'s weight, turning a size on or off, deleting a size, removing it from a bread and reordering are not available here. ' + IDS + ' ' + MONEY,
+        newSizeProposalSchema,
+        (args: z.infer<typeof newSizeProposalSchema>) => ({ kind: 'new_size', ...args })
+      );
+      propose(
+        'propose_size_name',
+        'Propose a size name',
+        'Rename a size. The new name shows everywhere the size appears, past orders included. ' +
+          'Changing a size\'s weight, turning a size on or off, deleting a size, removing it from a bread and reordering are not available here. ' + IDS,
+        sizeNameProposalSchema,
+        (args: z.infer<typeof sizeNameProposalSchema>) => ({ kind: 'size_name', ...args })
+      );
+      propose(
+        'propose_bread_size',
+        'Propose adding a size to a bread',
+        'Offer an existing size (see sizes in list_breads) on a bread. The bread price is optional: leaving it out means the size\'s price applies. ' +
+          'A size that is turned off can\'t be added. Changing a size\'s weight, turning a size on or off, deleting a size, removing it from a bread and reordering are not available here. ' + IDS + ' ' + MONEY,
+        breadSizeProposalSchema,
+        (args: z.infer<typeof breadSizeProposalSchema>) => ({ kind: 'bread_size', ...args })
       );
     },
     { serverInfo: { name: 'bakery', version: '1.0.0' } }
