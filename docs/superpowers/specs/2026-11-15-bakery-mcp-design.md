@@ -196,3 +196,49 @@ The owner explicitly added a bread's don't-forget steps (what to do plus why, in
 - **New tool `propose_bread_steps`** (`breadTypeId`, `steps`): replaces the bread's whole list (proposal kind `bread_steps`). An empty list removes all steps. The limits are the mini app's (`src/lib/bread-steps.ts`), and approval writes through `saveBreadSteps` in `src/lib/catalog-writes.ts`, the same function the mini-app route calls.
 - **Staleness:** the proposal stores the ordered list it was made from; any change to it (including a reorder) before approval makes the approval stale.
 - **Logs:** carry ids only, never step text.
+
+## Addendum 2026-12-03: adding, renaming and offering sizes
+
+The owner asked for the bot to manage bread sizes: add a size, rename one, and add a size to a bread. When a size is added to a bread, the bot can also set that bread's own price for it. Approval works as for every other card: the owner taps approve in the family bot, and the family bot needs no change.
+
+- **Read:** `list_breads` gains a top-level `sizes` list. It holds every size of the bakery in the app's order (`sort_order`, then id), including sizes on no bread and sizes that are turned off. Each entry has `id`, `name`, `weightGrams`, `price` and `active`. Today a size is only visible through the breads that offer it.
+- **New tool `propose_new_size`** (`name`, `weightGrams`, `price`, optional `breads: [{ breadTypeId, price? }]`), proposal kind `new_size`.
+  - It creates the size at the end of the size list: active, not the default.
+  - It adds the size to each listed bread at the end of that bread's sizes. A bread with a `price` gets it as its own price. A price equal to the size's own price is stored as none, the app's rule (`canonicalOverridePrice`).
+  - The size and its links are written in **one SQL statement**, so they are saved together or not at all. neon-http has no transactions.
+  - **Weight is required** (my call). The app allows a size with no weight, but recipes and loaf costs can't scale to one.
+  - Refused (English error to Claude, nothing stored):
+    - another size of the bakery already has the name (trimmed, case-insensitive);
+    - a bread that isn't the bakery's;
+    - the same bread listed twice;
+    - a bad or too-large price, or a weight that isn't a positive whole number.
+  - Card: `גודל חדש: {name}, {weight} גרם, ₪{price}`. When breads are listed, a second line: `יתווסף ללחמים: שיפון (₪25), כוסמין`.
+  - Stale: a size with that name appears, or a listed bread is gone.
+- **New tool `propose_size_name`** (`breadSizeId`, `name`), proposal kind `size_name`.
+  - The new name shows everywhere the size appears, past orders included, exactly like renaming in the app.
+  - Refused: the name it already has, another size's name, or a size that isn't the bakery's.
+  - Card: `שם הגודל: {from} ← {to}`.
+  - Stale: the size was renamed meanwhile, or another size took the new name.
+- **New tool `propose_bread_size`** (`breadTypeId`, `breadSizeId`, optional `price`), proposal kind `bread_size`.
+  - It adds an existing size to a bread, at the end of that bread's sizes. The bread gets its own price when `price` is given and differs from the size's own price.
+  - Refused:
+    - a bread or size that isn't the bakery's;
+    - a size that is turned off;
+    - a bread that already offers the size;
+    - a bad or too-large price.
+  - Card: `הוספת {size} ({weight} גרם) ל{bread}: ₪{price}`. When the bread gets its own price, the card adds ` (מחיר הגודל ₪{base})`. A size with no weight drops the parentheses.
+  - Stale: the bread already offers the size, or the size's name, price, weight or on/off state changed.
+- **One write path:** `createSize`, `renameSize` and `addSizeToBread` in `src/lib/catalog-writes.ts`. They are called by the approval and by the app's routes:
+  - `POST /api/groups/[id]/bread-sizes`;
+  - the name in `PATCH /api/bread-sizes/[id]`;
+  - `POST /api/groups/[id]/bread-types/[typeId]/sizes`.
+
+  The app's behaviour doesn't change: it still allows duplicate names and a size with no weight. Those checks are the bot's only. Every write purges the public pricelist the way the routes do now.
+- **Data:** migration `0042` adds `new_size`, `size_name` and `bread_size` to `change_proposal_kind`.
+- **Not included** (the owner asked for add, rename and add-to-bread):
+  - changing a size's weight;
+  - turning a size on or off;
+  - deleting a size or removing it from a bread;
+  - reordering, or the default size.
+  - A quantity deal for a new size uses the existing `propose_deal`.
+- **Logs:** ids only, never names or prices.
