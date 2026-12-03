@@ -80,7 +80,8 @@ export const breadStepsProposalSchema = z.object({ breadTypeId: id, steps: bread
 
 export const newSizeProposalSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  weightGrams: z.number().int().positive(),
+  // bread_sizes.weight_grams is an int: a bigger value would only fail at approval.
+  weightGrams: z.number().int().positive().max(2147483647),
   price,
   breads: z.array(z.object({ breadTypeId: id, price: price.optional() })).max(50).optional(),
 });

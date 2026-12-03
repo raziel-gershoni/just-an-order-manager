@@ -222,7 +222,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'propose_new_size',
         'Propose a new size',
         'Add a new size (name, weight in grams, price), optionally offered on some breads at once through breads: [{ breadTypeId, price? }]. ' +
-          'The weight is required. A bread\'s price is optional: leaving it out means the size\'s price applies to that bread. ' +
+          'The weight is required. The size is created active and not the default; a name another size already has (turned-off ones included, case-insensitive) is refused. A bread\'s price is optional: leaving it out means the size\'s price applies to that bread. ' +
           'Do not list the same bread twice. Changing a size\'s weight, turning a size on or off, deleting a size, removing it from a bread and reordering are not available here. ' + IDS + ' ' + MONEY,
         newSizeProposalSchema,
         (args: z.infer<typeof newSizeProposalSchema>) => ({ kind: 'new_size', ...args })

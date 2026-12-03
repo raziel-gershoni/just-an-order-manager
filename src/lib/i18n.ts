@@ -1013,6 +1013,7 @@ const translations: Record<string, string> = {
   'proposal.bread_price_reset': 'מחיר {bread}, {size}: חוזר למחיר הגודל, ₪{to}',
   'proposal.new_size': 'גודל חדש: {name}, {weight} גרם, ₪{price}',
   'proposal.new_size_breads': 'יתווסף ללחמים: {breads}',
+  'proposal.new_size_bread_one': 'יתווסף ללחם: {breads}',
   'proposal.size_name': 'שם הגודל: {from} ← {to}',
   'proposal.bread_size': 'הוספת {size} ({weight} גרם) ל{bread}: ₪{to}',
   'proposal.bread_size_no_weight': 'הוספת {size} ל{bread}: ₪{to}',

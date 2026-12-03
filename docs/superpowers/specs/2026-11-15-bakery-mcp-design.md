@@ -212,7 +212,7 @@ The owner asked for the bot to manage bread sizes: add a size, rename one, and a
     - a bread that isn't the bakery's;
     - the same bread listed twice;
     - a bad or too-large price, or a weight that isn't a positive whole number.
-  - Card: `גודל חדש: {name}, {weight} גרם, ₪{price}`. When breads are listed, a second line: `יתווסף ללחמים: שיפון (₪25), כוסמין`.
+  - Card: `גודל חדש: {name}, {weight} גרם, ₪{price}`. When breads are listed, a second line: `יתווסף ללחמים: שיפון (₪25), כוסמין`, or `יתווסף ללחם: …` for a single bread.
   - Stale: a size with that name appears, or a listed bread is gone.
 - **New tool `propose_size_name`** (`breadSizeId`, `name`), proposal kind `size_name`.
   - The new name shows everywhere the size appears, past orders included, exactly like renaming in the app.

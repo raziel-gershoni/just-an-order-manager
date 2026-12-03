@@ -731,7 +731,7 @@ async function prepareNewSize(groupId: number, input: Of<'new_size'>): Promise<P
         return b.priceOverride === null ? n : `${n} (₪${money(b.priceOverride)})`;
       })
       .join(', ');
-    lines.push(fill('proposal.new_size_breads', { breads: list }));
+    lines.push(fill(breads.length === 1 ? 'proposal.new_size_bread_one' : 'proposal.new_size_breads', { breads: list }));
   }
   return {
     ok: true,
