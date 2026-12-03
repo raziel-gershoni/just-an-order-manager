@@ -238,6 +238,121 @@ export async function setBreadSizePriceOverride(
   return { ok: true };
 }
 
+// ---- Sizes ----
+
+export type NewSizeBread = { breadTypeId: number; priceOverride: string | null };
+
+/**
+ * A new size at the end of the bakery's size list, active, optionally offered on
+ * some breads (each at the end of that bread's sizes, with an optional own
+ * price). The size and every link are ONE statement (neon-http has no
+ * transactions): the size is inserted only when every listed bread is the
+ * bakery's, and a failing link insert rolls the whole statement back.
+ */
+export async function createSize(
+  groupId: number,
+  size: { name: string; weightGrams: number | null; price: string; isDefault?: boolean },
+  breads: NewSizeBread[] = []
+): Promise<{ ok: true; sizeId: number } | { ok: false; status: 400 | 404; error: string }> {
+  const breadIds = breads.map((b) => b.breadTypeId);
+  const ownedOk =
+    breadIds.length === 0
+      ? sql`true`
+      : sql`(SELECT count(*) FROM bread_types WHERE group_id = ${groupId} AND id IN (${sql.join(
+          breadIds.map((id) => sql`${id}`),
+          sql`, `
+        )})) = ${new Set(breadIds).size}`;
+  const links =
+    breads.length === 0
+      ? sql``
+      : sql`, links AS (
+          INSERT INTO bread_type_sizes (bread_type_id, bread_size_id, price_override, sort_order)
+          SELECT v.bread_type_id, (SELECT id FROM new_size), v.price_override::numeric,
+                 coalesce((SELECT max(sort_order) FROM bread_type_sizes WHERE bread_type_id = v.bread_type_id), -1) + 1
+          FROM (VALUES ${sql.join(
+            breads.map((b) => sql`(${b.breadTypeId}::int, ${b.priceOverride}::text)`),
+            sql`, `
+          )}) AS v(bread_type_id, price_override)
+          WHERE EXISTS (SELECT 1 FROM new_size)
+        )`;
+  const result = await db.execute(sql`
+    WITH new_size AS (
+      INSERT INTO bread_sizes (group_id, name, weight_grams, price, is_default, is_active, sort_order)
+      SELECT ${groupId}, ${size.name}, ${size.weightGrams}, ${size.price}, ${size.isDefault ?? false}, true,
+             coalesce((SELECT max(sort_order) FROM bread_sizes WHERE group_id = ${groupId}), -1) + 1
+      WHERE ${ownedOk}
+      RETURNING id
+    )${links}
+    SELECT id FROM new_size
+  `);
+  const out = ((result as unknown as { rows?: { id: number }[] }).rows ?? (result as unknown as { id: number }[]));
+  if (out.length === 0) return { ok: false, status: 404, error: 'Bread type not found' };
+
+  // A bare size isn't on the public pricelist until it is linked to a bread.
+  if (breads.length > 0) revalidatePublicSite(groupId);
+  return { ok: true, sizeId: Number(out[0].id) };
+}
+
+/** A size's name. Duplicates are not checked here (the app allows them). */
+export async function renameSize(
+  groupId: number,
+  breadSizeId: number,
+  name: string
+): Promise<WriteResult> {
+  const updated = await db
+    .update(breadSizes)
+    .set({ name })
+    .where(and(eq(breadSizes.id, breadSizeId), eq(breadSizes.groupId, groupId)))
+    .returning({ id: breadSizes.id });
+  if (updated.length === 0) return { ok: false, status: 404, error: 'Bread size not found' };
+
+  revalidatePublicSite(groupId);
+  return { ok: true };
+}
+
+/**
+ * Offers one size on one bread, appended at the end of the bread's sizes.
+ * Additive: other sizes and their prices are untouched. An existing link is left
+ * as it is and answered `alreadyEnabled`.
+ */
+export async function addSizeToBread(
+  groupId: number,
+  breadTypeId: number,
+  breadSizeId: number,
+  priceOverride: string | null
+): Promise<{ ok: true; alreadyEnabled: boolean } | { ok: false; status: 400 | 404; error: string }> {
+  const [breadType] = await db
+    .select({ id: breadTypes.id })
+    .from(breadTypes)
+    .where(and(eq(breadTypes.id, breadTypeId), eq(breadTypes.groupId, groupId)))
+    .limit(1);
+  if (!breadType) return { ok: false, status: 404, error: 'Bread type not found' };
+
+  const [size] = await db
+    .select({ id: breadSizes.id })
+    .from(breadSizes)
+    .where(and(eq(breadSizes.id, breadSizeId), eq(breadSizes.groupId, groupId)))
+    .limit(1);
+  if (!size) return { ok: false, status: 400, error: 'Size does not belong to this group' };
+
+  const [existing] = await db
+    .select({ breadSizeId: breadTypeSizes.breadSizeId })
+    .from(breadTypeSizes)
+    .where(and(eq(breadTypeSizes.breadTypeId, breadTypeId), eq(breadTypeSizes.breadSizeId, breadSizeId)))
+    .limit(1);
+  if (existing) return { ok: true, alreadyEnabled: true };
+
+  const [{ maxSort }] = await db
+    .select({ maxSort: sql<number>`coalesce(max(${breadTypeSizes.sortOrder}), -1)` })
+    .from(breadTypeSizes)
+    .where(eq(breadTypeSizes.breadTypeId, breadTypeId));
+
+  await db.insert(breadTypeSizes).values({ breadTypeId, breadSizeId, priceOverride, sortOrder: maxSort + 1 });
+
+  revalidatePublicSite(groupId);
+  return { ok: true, alreadyEnabled: false };
+}
+
 // ---- Bulk tiers ----
 
 export async function upsertTier(

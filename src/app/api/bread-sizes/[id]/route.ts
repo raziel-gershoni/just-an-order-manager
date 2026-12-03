@@ -4,7 +4,7 @@ import { breadSizes, breadSizeTiers, breadTypeSizes, orderItems } from '@/db/sch
 import { eq } from 'drizzle-orm';
 import { z } from 'zod/v4';
 import { revalidatePublicSite } from '@/lib/public-site';
-import { setSizePrice } from '@/lib/catalog-writes';
+import { setSizePrice, renameSize } from '@/lib/catalog-writes';
 
 function getSizeId(url: string): number {
   return Number(new URL(url).pathname.split('/').pop());
@@ -45,7 +45,11 @@ export const PATCH = withAuth(async (request, auth) => {
 
   // The price always goes through the shared write (the MCP approval path calls
   // the same one); the other fields keep the generic update.
-  const { price, ...rest } = parsed.data;
+  const { price, name, ...rest } = parsed.data;
+  if (name !== undefined) {
+    const renamed = await renameSize(authz.groupId, sizeId, name);
+    if (!renamed.ok) return errorResponse(renamed.error, renamed.status);
+  }
   if (Object.keys(rest).length > 0) {
     await db.update(breadSizes).set(rest).where(eq(breadSizes.id, sizeId));
   }

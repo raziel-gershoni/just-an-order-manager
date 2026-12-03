@@ -1,9 +1,10 @@
 import { withAuth, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { db } from '@/db';
 import { breadTypes, breadSizes, breadTypeSizes } from '@/db/schema';
-import { eq, and, inArray, sql } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { z } from 'zod/v4';
 import { revalidatePublicSite } from '@/lib/public-site';
+import { addSizeToBread } from '@/lib/catalog-writes';
 
 function parsePath(url: string): { groupId: number; typeId: number } {
   const parts = new URL(url).pathname.split('/');
@@ -126,37 +127,9 @@ export const POST = withAuth(async (request, auth) => {
   const parsed = addSchema.safeParse(body);
   if (!parsed.success) return errorResponse(parsed.error.message);
 
-  const [size] = await db
-    .select({ id: breadSizes.id })
-    .from(breadSizes)
-    .where(and(eq(breadSizes.id, parsed.data.breadSizeId), eq(breadSizes.groupId, groupId)))
-    .limit(1);
-  if (!size) return errorResponse('Size does not belong to this group', 400);
+  const added = await addSizeToBread(groupId, typeId, parsed.data.breadSizeId, null);
+  if (!added.ok) return errorResponse(added.error, added.status);
+  if (added.alreadyEnabled) return jsonResponse({ success: true, alreadyEnabled: true });
 
-  const [existing] = await db
-    .select({ breadSizeId: breadTypeSizes.breadSizeId })
-    .from(breadTypeSizes)
-    .where(
-      and(
-        eq(breadTypeSizes.breadTypeId, typeId),
-        eq(breadTypeSizes.breadSizeId, parsed.data.breadSizeId)
-      )
-    )
-    .limit(1);
-  if (existing) return jsonResponse({ success: true, alreadyEnabled: true });
-
-  const [{ maxSort }] = await db
-    .select({ maxSort: sql<number>`coalesce(max(${breadTypeSizes.sortOrder}), -1)` })
-    .from(breadTypeSizes)
-    .where(eq(breadTypeSizes.breadTypeId, typeId));
-
-  await db.insert(breadTypeSizes).values({
-    breadTypeId: typeId,
-    breadSizeId: parsed.data.breadSizeId,
-    priceOverride: null,
-    sortOrder: maxSort + 1,
-  });
-
-  revalidatePublicSite(groupId);
   return jsonResponse({ success: true });
 });

@@ -1,7 +1,8 @@
 import { withAuth, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { db } from '@/db';
 import { breadSizes } from '@/db/schema';
-import { eq, asc, sql } from 'drizzle-orm';
+import { eq, asc } from 'drizzle-orm';
+import { createSize } from '@/lib/catalog-writes';
 import { z } from 'zod/v4';
 
 export const GET = withAuth(async (request, auth) => {
@@ -43,22 +44,14 @@ export const POST = withAuth(async (request, auth) => {
   const parsed = createSizeSchema.safeParse(body);
   if (!parsed.success) return errorResponse(parsed.error.message);
 
-  const [{ maxSort }] = await db
-    .select({ maxSort: sql<number>`coalesce(max(${breadSizes.sortOrder}), -1)` })
-    .from(breadSizes)
-    .where(eq(breadSizes.groupId, groupId));
-
-  const [size] = await db
-    .insert(breadSizes)
-    .values({
-      groupId,
-      name: parsed.data.name,
-      weightGrams: parsed.data.weightGrams ?? null,
-      price: parsed.data.price,
-      isDefault: parsed.data.isDefault ?? false,
-      sortOrder: maxSort + 1,
-    })
-    .returning();
+  const created = await createSize(groupId, {
+    name: parsed.data.name,
+    weightGrams: parsed.data.weightGrams ?? null,
+    price: parsed.data.price,
+    isDefault: parsed.data.isDefault,
+  });
+  if (!created.ok) return errorResponse(created.error, created.status);
+  const [size] = await db.select().from(breadSizes).where(eq(breadSizes.id, created.sizeId)).limit(1);
 
   // No revalidatePublicSite: a bare size isn't on the public pricelist until it's
   // linked to a type (that link route purges the cache).
