@@ -242,3 +242,53 @@ The owner asked for the bot to manage bread sizes: add a size, rename one, and a
   - reordering, or the default size.
   - A quantity deal for a new size uses the existing `propose_deal`.
 - **Logs:** ids only, never names or prices.
+
+## Addendum 2026-12-09: adding, renaming and turning breads on or off
+
+The owner asked for the bot to manage breads: create a new one, rename one, and turn one off or back on. Approval works as for every other card: the owner taps approve in the family bot, and the family bot needs no change. Once a new bread is approved, the bot sees it in `list_breads` and can propose its recipe, steps and deals with the existing tools.
+
+- **Read:** each entry of `list_breads`' top-level `sizes` gains `isDefault`: the sizes every new bread gets on its own (the app's "default" switch on a size). Breads already carry `active`.
+- **New tool `propose_new_bread`** (`name`, optional `sizes: [{ breadSizeId, price? }]`), proposal kind `new_bread`.
+  - It creates the bread exactly as the app's "add bread" does: at the end of the bread list, active (so on the order form and the website at once), with every active default size and every active default addition, each in its own list's order.
+  - The listed sizes are added on top of the defaults, after them, in the order given. A listed size that is already a default keeps its place. A size with a `price` gets it as the bread's own price; a price equal to the size's own price is stored as none (`canonicalOverridePrice`).
+  - The bread and all its size and addition links are written in **one SQL statement**, so they are saved together or not at all (neon-http has no transactions). The app's `POST /api/groups/[id]/bread-types` moves to the same function, so adding a bread in the app becomes all-or-nothing too; its response stays the same.
+  - Refused (English error to Claude, nothing stored):
+    - another bread of the bakery already has the name (trimmed, case-insensitive, turned-off breads included); the error says that a turned-off one can be turned back on with `propose_bread_active`;
+    - a name with line breaks or control characters, or longer than 255;
+    - a size that isn't the bakery's, a size that is turned off, or the same size listed twice;
+    - a bad or too-large price.
+  - Card:
+    - `לחם חדש: {name}`
+    - `גדלים: קטן ₪22, גדול ₪30 (מחיר הגודל ₪28)`: every size the bread will get, defaults and listed, in the order it will have them, each at the price that applies to it; a size with the bread's own price adds ` (מחיר הגודל ₪{base})`. With no sizes at all: `בלי גדלים`.
+    - `תוספות: {names}`, only when there are default additions.
+  - Stale: a bread with that name appears, a listed size changed (name, price or on/off) or is gone, or the default sizes or default additions changed (which ones, their names, a default size's price), since the card would no longer show what gets saved.
+- **New tool `propose_bread_name`** (`breadTypeId`, `name`), proposal kind `bread_name`.
+  - The new name shows everywhere the bread appears, past orders included (orders keep the bread's id, not its name), exactly like renaming in the app.
+  - Refused: the name it already has, another bread's name (as above), a bad name (as above), or a bread that isn't the bakery's.
+  - Card: `שם הלחם: {from} ← {to}`.
+  - Stale: the bread was renamed meanwhile, or another bread took the new name.
+- **New tool `propose_bread_active`** (`breadTypeId`, `active`), proposal kind `bread_active`.
+  - Off: the bread leaves the order form, the website, the recipes list and the pricelist export, exactly as when turned off in the app (the same `is_active` flag). Existing orders, its recipe, sizes, prices and steps are kept. On: it comes back as it was.
+  - Refused: the bread is already in that state, or isn't the bakery's.
+  - Card: `השבתת {bread}: לא יוצג בטופס ההזמנה ובאתר`, or `הפעלת {bread}: יחזור לטופס ההזמנה ולאתר`.
+  - Stale: the bread's on/off state or name changed.
+- **One write path:** `createBreadType`, `renameBread` and `setBreadActive` in `src/lib/catalog-writes.ts`, called by the approval and by the app's routes:
+  - `POST /api/groups/[id]/bread-types` (create);
+  - `PATCH /api/bread-types/[id]`: `name` through `renameBread`, `isActive` through `setBreadActive`, the other fields keep the generic update (the pattern `PATCH /api/bread-sizes/[id]` already uses);
+  - the soft `DELETE /api/bread-types/[id]` (turn off) through `setBreadActive`.
+
+  The app's behaviour doesn't change: it still allows duplicate bread names; that check is the bot's only. Every write purges the public site the way the routes do now.
+- **Data:** migration `0043` adds `new_bread`, `bread_name` and `bread_active` to `change_proposal_kind`.
+- **Not included** (the owner chose create, rename and on/off):
+  - deleting a bread for good;
+  - removing a size from a bread;
+  - choosing a bread's additions;
+  - the website's badge and photo, the bread's place in the list, and its description.
+  - A new bread's recipe, steps and deals go through the existing tools after it is approved.
+- **Logs:** ids only, never names or prices.
+- **As the size tools do (my calls):**
+  - The name check lives in the proposal kinds, never in the shared writes. It runs when the bot proposes and again at approval as the stale check; no guard inside the write statement.
+  - Prices are worked out when the bot proposes and stored on the proposal. The approval writes what was stored once the stale check passes.
+  - The shared writes purge the public site themselves.
+  - The routes keep their own membership and role checks. A `PATCH` that carries both `name` and `isActive` makes two writes, as the size route does.
+  - Nothing else stores a bread's name: orders, recipes and the public site all go through its id. The kitchen screen's copy is marked stale by the write hook as for any write.
