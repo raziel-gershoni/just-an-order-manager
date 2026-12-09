@@ -246,16 +246,18 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         breadSizeProposalSchema,
         (args: z.infer<typeof breadSizeProposalSchema>) => ({ kind: 'bread_size', ...args })
       );
+      const BREAD_NOT_HERE =
+        'Deleting a bread, removing a size from a bread, a bread\'s additions, the website badge and photo, the order of breads and the description are not available here. ';
       propose(
         'propose_new_bread',
         'Propose a new bread',
         'Add a new bread (name). It is created on, so it shows on the order form and the website at once, at the end of the bread list, ' +
           'with every active default size (isDefault in the sizes of list_breads) and the bakery\'s default additions. ' +
           'sizes: [{ breadSizeId, price? }] adds more sizes, each with an optional own price; leaving the price out means the size\'s price applies. ' +
-          'A listed size that is already a default keeps its place; turned-off sizes can\'t be listed. ' +
+          'A listed size that is already a default keeps its place; turned-off sizes can\'t be listed. Do not list the same size twice. ' +
           'A name another bread has is refused, turned-off breads included (a turned-off bread can be turned back on with propose_bread_active). ' +
           'After approval, use propose_recipe, propose_bread_steps and propose_deal for the new bread. ' +
-          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS + ' ' + MONEY,
+          BREAD_NOT_HERE + IDS + ' ' + MONEY,
         newBreadProposalSchema,
         (args: z.infer<typeof newBreadProposalSchema>) => ({ kind: 'new_bread', ...args })
       );
@@ -263,7 +265,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'propose_bread_name',
         'Propose a bread name',
         'Rename a bread. The new name shows everywhere the bread appears, past orders included. A name another bread has is refused. ' +
-          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS,
+          BREAD_NOT_HERE + IDS,
         breadNameProposalSchema,
         (args: z.infer<typeof breadNameProposalSchema>) => ({ kind: 'bread_name', ...args })
       );
@@ -271,7 +273,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'propose_bread_active',
         'Propose turning a bread off or on',
         'Turn a bread off (active false) or back on (active true). Off removes the bread from the order form and the website and keeps its orders, recipe, sizes and prices; on brings it back as it was. ' +
-          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS,
+          BREAD_NOT_HERE + IDS,
         breadActiveProposalSchema,
         (args: z.infer<typeof breadActiveProposalSchema>) => ({ kind: 'bread_active', ...args })
       );

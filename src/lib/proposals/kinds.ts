@@ -667,6 +667,7 @@ async function prepareBreadSteps(groupId: number, input: Of<'bread_steps'>): Pro
 
 const NAME_TAKEN = 'A size with that name already exists';
 const BAD_PRICE = 'Price must look like 35 or 35.50';
+const SIZE_OFF = 'That size is turned off in the app; turn it on there first';
 
 /** Another size of the bakery (not `exceptId`) whose name is the same, trimmed and case-insensitive. */
 async function sizeNameTaken(groupId: number, name: string, exceptId?: number): Promise<boolean> {
@@ -812,7 +813,7 @@ async function prepareBreadSize(groupId: number, input: Of<'bread_size'>): Promi
   const bread = await findBread(groupId, input.breadTypeId);
   const before = await readBreadSize(groupId, { breadTypeId: input.breadTypeId, breadSizeId: input.breadSizeId });
   if (!bread || 'missing' in before) return fail(NOT_FOUND);
-  if (!before.active) return fail('That size is turned off in the app; turn it on there first');
+  if (!before.active) return fail(SIZE_OFF);
   if (before.linked) return fail('That bread already offers this size');
 
   const canon = input.price === undefined ? '' : canonicalOverridePrice(input.price, before.price);
@@ -849,7 +850,6 @@ async function applyBreadSize(groupId: number, target: Record<string, unknown>, 
 const BREAD_NAME_TAKEN =
   'A bread with that name already exists (if it is turned off, propose_bread_active can turn it back on)';
 const BAD_BREAD_NAME = 'Bread name cannot contain line breaks or control characters';
-const SIZE_OFF = 'That size is turned off in the app; turn it on there first';
 
 /** Another bread of the bakery (on or off, not `exceptId`) whose name is the same, trimmed and case-insensitive. */
 async function breadNameTaken(groupId: number, name: string, exceptId?: number): Promise<boolean> {
@@ -914,10 +914,9 @@ async function prepareNewBread(groupId: number, input: Of<'new_bread'>): Promise
   }
   const ids = listed.map((s) => s.breadSizeId);
   if (new Set(ids).size !== ids.length) return fail('The same size is listed twice');
-  if (await breadNameTaken(groupId, input.name)) return fail(BREAD_NAME_TAKEN);
-
   const target = { name: input.name, breadSizeIds: ids };
   const before = await readNewBread(groupId, target);
+  if (before.nameTaken) return fail(BREAD_NAME_TAKEN);
   if (before.listed.some((l) => 'missing' in l)) return fail(NOT_FOUND);
   if (before.listed.some((l) => 'active' in l && !l.active)) return fail(SIZE_OFF);
 
