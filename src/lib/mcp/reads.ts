@@ -74,6 +74,8 @@ export interface SizeView {
   weightGrams: number | null;
   price: string;
   active: boolean;
+  /** Every new bread gets this size on its own (the app's "default" switch). */
+  isDefault: boolean;
 }
 
 export async function listBreads(
@@ -86,6 +88,7 @@ export async function listBreads(
       weightGrams: breadSizes.weightGrams,
       price: breadSizes.price,
       active: breadSizes.isActive,
+      isDefault: breadSizes.isDefault,
     })
     .from(breadSizes)
     .where(eq(breadSizes.groupId, groupId))

@@ -3,6 +3,8 @@ import { z } from 'zod/v4';
 import { MAX_BREAD_STEPS, MAX_PURPOSE_LENGTH, MAX_STEP_LENGTH } from '@/lib/bread-steps';
 import { createProposal } from '@/lib/proposals/engine';
 import {
+  breadActiveProposalSchema,
+  breadNameProposalSchema,
   breadPriceProposalSchema,
   breadStepsProposalSchema,
   dealProposalSchema,
@@ -10,6 +12,7 @@ import {
   breadSizeProposalSchema,
   homeMadeRemovalProposalSchema,
   ingredientPriceProposalSchema,
+  newBreadProposalSchema,
   newSizeProposalSchema,
   recipeProposalSchema,
   sizeNameProposalSchema,
@@ -26,7 +29,7 @@ import {
 } from './reads';
 
 /**
- * The bakery MCP server: five read tools and eleven propose tools, bound to one
+ * The bakery MCP server: five read tools and fourteen propose tools, bound to one
  * bakery. A propose tool stores a pending proposal and changes nothing; only the
  * owner's approval on the chat's card applies it (see the decision route), and
  * there is deliberately no tool that approves or rejects.
@@ -108,7 +111,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
         'Every bread of the bakery, inactive ones included (marked active:false), with its sizes (id, weight, the size\'s own price, ' +
           'this bread\'s own price override if any, and the price that applies), its quantity deals (dealScope "size" is the size-wide deal ' +
           'for a size this bread offers, "bread" is a deal for this bread alone and wins over the size-wide one at the same quantity), ' +
-          'its additions, and its don\'t-forget steps (step + purpose, in order). Also the additions surcharge, and a top-level sizes list: every size of the bakery (id, name, weight, price, active), including sizes on no bread and sizes that are turned off. Ids are used by the propose tools. ' + MONEY,
+          'its additions, and its don\'t-forget steps (step + purpose, in order). Also the additions surcharge, and a top-level sizes list: every size of the bakery (id, name, weight, price, active, isDefault: the sizes every new bread gets on its own), including sizes on no bread and sizes that are turned off. Ids are used by the propose tools. ' + MONEY,
         z.object({}),
         () => listBreads(groupId)
       );
@@ -242,6 +245,35 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
           'A size that is turned off can\'t be added. Changing a size\'s weight, turning a size on or off, deleting a size, removing it from a bread and reordering are not available here. ' + IDS + ' ' + MONEY,
         breadSizeProposalSchema,
         (args: z.infer<typeof breadSizeProposalSchema>) => ({ kind: 'bread_size', ...args })
+      );
+      propose(
+        'propose_new_bread',
+        'Propose a new bread',
+        'Add a new bread (name). It is created on, so it shows on the order form and the website at once, at the end of the bread list, ' +
+          'with every active default size (isDefault in the sizes of list_breads) and the bakery\'s default additions. ' +
+          'sizes: [{ breadSizeId, price? }] adds more sizes, each with an optional own price; leaving the price out means the size\'s price applies. ' +
+          'A listed size that is already a default keeps its place; turned-off sizes can\'t be listed. ' +
+          'A name another bread has is refused, turned-off breads included (a turned-off bread can be turned back on with propose_bread_active). ' +
+          'After approval, use propose_recipe, propose_bread_steps and propose_deal for the new bread. ' +
+          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS + ' ' + MONEY,
+        newBreadProposalSchema,
+        (args: z.infer<typeof newBreadProposalSchema>) => ({ kind: 'new_bread', ...args })
+      );
+      propose(
+        'propose_bread_name',
+        'Propose a bread name',
+        'Rename a bread. The new name shows everywhere the bread appears, past orders included. A name another bread has is refused. ' +
+          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS,
+        breadNameProposalSchema,
+        (args: z.infer<typeof breadNameProposalSchema>) => ({ kind: 'bread_name', ...args })
+      );
+      propose(
+        'propose_bread_active',
+        'Propose turning a bread off or on',
+        'Turn a bread off (active false) or back on (active true). Off removes the bread from the order form and the website and keeps its orders, recipe, sizes and prices; on brings it back as it was. ' +
+          "Deleting a bread, removing a size from a bread, a bread\\'s additions, the website badge and photo, the order of breads and the description are not available here. " + IDS,
+        breadActiveProposalSchema,
+        (args: z.infer<typeof breadActiveProposalSchema>) => ({ kind: 'bread_active', ...args })
       );
     },
     { serverInfo: { name: 'bakery', version: '1.0.0' } }
