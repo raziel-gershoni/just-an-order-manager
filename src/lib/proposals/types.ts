@@ -8,7 +8,7 @@ import { breadStepsInputSchema } from '@/lib/bread-steps';
  * tool per kind) and the one place the proposal engine's kinds are typed.
  */
 
-export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made' | 'bread_steps' | 'new_size' | 'size_name' | 'bread_size';
+export type ProposalKind = 'recipe' | 'size_price' | 'bread_price' | 'deal' | 'ingredient_price' | 'home_made' | 'bread_steps' | 'new_size' | 'size_name' | 'bread_size' | 'new_bread' | 'bread_name' | 'bread_active';
 
 const id = z.number().int().positive();
 const price = z.string().regex(PRICE_INPUT);
@@ -90,6 +90,15 @@ export const sizeNameProposalSchema = z.object({ breadSizeId: id, name: z.string
 
 export const breadSizeProposalSchema = z.object({ breadTypeId: id, breadSizeId: id, price: price.optional() });
 
+export const newBreadProposalSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  sizes: z.array(z.object({ breadSizeId: id, price: price.optional() })).max(50).optional(),
+});
+
+export const breadNameProposalSchema = z.object({ breadTypeId: id, name: z.string().trim().min(1).max(255) });
+
+export const breadActiveProposalSchema = z.object({ breadTypeId: id, active: z.boolean() });
+
 export type ProposalInput =
   | ({ kind: 'recipe' } & z.infer<typeof recipeProposalSchema>)
   | ({ kind: 'size_price' } & z.infer<typeof sizePriceProposalSchema>)
@@ -101,7 +110,10 @@ export type ProposalInput =
   | ({ kind: 'bread_steps' } & z.infer<typeof breadStepsProposalSchema>)
   | ({ kind: 'new_size' } & z.infer<typeof newSizeProposalSchema>)
   | ({ kind: 'size_name' } & z.infer<typeof sizeNameProposalSchema>)
-  | ({ kind: 'bread_size' } & z.infer<typeof breadSizeProposalSchema>);
+  | ({ kind: 'bread_size' } & z.infer<typeof breadSizeProposalSchema>)
+  | ({ kind: 'new_bread' } & z.infer<typeof newBreadProposalSchema>)
+  | ({ kind: 'bread_name' } & z.infer<typeof breadNameProposalSchema>)
+  | ({ kind: 'bread_active' } & z.infer<typeof breadActiveProposalSchema>);
 
 export type Prepared = {
   /** Ids that say what the proposal is about: kept so approval re-reads the same thing. */
