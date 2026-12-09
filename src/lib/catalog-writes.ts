@@ -353,6 +353,113 @@ export async function addSizeToBread(
   return { ok: true, alreadyEnabled: false };
 }
 
+// ---- Breads ----
+
+export type NewBreadSize = { breadSizeId: number; priceOverride: string | null };
+
+/**
+ * A new bread at the end of the bakery's bread list, active, with the app's
+ * defaults: every active default size and every active default addition, each in
+ * its own list's order. The listed sizes go on top, after the defaults, in the
+ * order given; a listed size that is already a default keeps its default place
+ * and takes the listed own price. The bread and every link are ONE statement
+ * (neon-http has no transactions): nothing is written unless every listed size
+ * is the bakery's and active.
+ */
+export async function createBreadType(
+  groupId: number,
+  bread: { name: string; description?: string | null },
+  sizes: NewBreadSize[] = []
+): Promise<{ ok: true; breadTypeId: number } | { ok: false; status: 400 | 404; error: string }> {
+  const listed: NewBreadSize[] = [];
+  for (const s of sizes) if (!listed.some((l) => l.breadSizeId === s.breadSizeId)) listed.push(s);
+
+  const listedValues =
+    listed.length === 0
+      ? sql`SELECT NULL::int AS size_id, NULL::text AS price_override, NULL::int AS ord WHERE false`
+      : sql`SELECT * FROM (VALUES ${sql.join(
+          listed.map((s, i) => sql`(${s.breadSizeId}::int, ${s.priceOverride}::text, ${i}::int)`),
+          sql`, `
+        )}) AS lv(size_id, price_override, ord)`;
+  const sizesOk =
+    listed.length === 0
+      ? sql`true`
+      : sql`(SELECT count(*) FROM bread_sizes WHERE group_id = ${groupId} AND is_active
+              AND id IN (${sql.join(
+                listed.map((s) => sql`${s.breadSizeId}`),
+                sql`, `
+              )})) = ${listed.length}`;
+
+  const result = await db.execute(sql`
+    WITH new_bread AS (
+      INSERT INTO bread_types (group_id, name, description, sort_order, is_active)
+      SELECT ${groupId}, ${bread.name}, ${bread.description ?? null},
+             coalesce((SELECT max(sort_order) FROM bread_types WHERE group_id = ${groupId}), -1) + 1, true
+      WHERE ${sizesOk}
+      RETURNING id
+    ),
+    listed AS (${listedValues}),
+    wanted AS (
+      SELECT s.id AS size_id, 0 AS grp, s.sort_order AS k1, s.id AS k2
+      FROM bread_sizes s
+      WHERE s.group_id = ${groupId} AND s.is_default AND s.is_active
+      UNION ALL
+      SELECT l.size_id, 1, l.ord, 0
+      FROM listed l
+      WHERE NOT EXISTS (
+        SELECT 1 FROM bread_sizes d
+        WHERE d.id = l.size_id AND d.group_id = ${groupId} AND d.is_default AND d.is_active
+      )
+    ),
+    size_links AS (
+      INSERT INTO bread_type_sizes (bread_type_id, bread_size_id, price_override, sort_order)
+      SELECT (SELECT id FROM new_bread), w.size_id, l.price_override::numeric,
+             (row_number() OVER (ORDER BY w.grp, w.k1, w.k2) - 1)::int
+      FROM wanted w LEFT JOIN listed l ON l.size_id = w.size_id
+      WHERE EXISTS (SELECT 1 FROM new_bread)
+    ),
+    addition_links AS (
+      INSERT INTO bread_type_additions (bread_type_id, bread_addition_id, sort_order)
+      SELECT (SELECT id FROM new_bread), a.id,
+             (row_number() OVER (ORDER BY a.sort_order, a.id) - 1)::int
+      FROM bread_additions a
+      WHERE a.group_id = ${groupId} AND a.is_default AND a.is_active AND EXISTS (SELECT 1 FROM new_bread)
+    )
+    SELECT id FROM new_bread
+  `);
+  const out = ((result as unknown as { rows?: { id: number }[] }).rows ?? (result as unknown as { id: number }[]));
+  if (out.length === 0) return { ok: false, status: 400, error: 'Size not found or turned off' };
+
+  revalidatePublicSite(groupId);
+  return { ok: true, breadTypeId: Number(out[0].id) };
+}
+
+/** A bread's name. Duplicates are not checked here (the app allows them). */
+export async function renameBread(groupId: number, breadTypeId: number, name: string): Promise<WriteResult> {
+  const updated = await db
+    .update(breadTypes)
+    .set({ name })
+    .where(and(eq(breadTypes.id, breadTypeId), eq(breadTypes.groupId, groupId)))
+    .returning({ id: breadTypes.id });
+  if (updated.length === 0) return { ok: false, status: 404, error: 'Bread type not found' };
+
+  revalidatePublicSite(groupId);
+  return { ok: true };
+}
+
+/** Turns a bread on or off (the `is_active` flag the order form and the site follow). */
+export async function setBreadActive(groupId: number, breadTypeId: number, active: boolean): Promise<WriteResult> {
+  const updated = await db
+    .update(breadTypes)
+    .set({ isActive: active })
+    .where(and(eq(breadTypes.id, breadTypeId), eq(breadTypes.groupId, groupId)))
+    .returning({ id: breadTypes.id });
+  if (updated.length === 0) return { ok: false, status: 404, error: 'Bread type not found' };
+
+  revalidatePublicSite(groupId);
+  return { ok: true };
+}
+
 // ---- Bulk tiers ----
 
 export async function upsertTier(

@@ -10,6 +10,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { z } from 'zod/v4';
 import { revalidatePublicSite } from '@/lib/public-site';
+import { renameBread, setBreadActive } from '@/lib/catalog-writes';
 
 const updateBreadTypeSchema = z.object({
   name: z.string().min(1).max(255).optional(),
@@ -46,12 +47,22 @@ export const PATCH = withAuth(async (request, auth) => {
   const parsed = updateBreadTypeSchema.safeParse(body);
   if (!parsed.success) return errorResponse(parsed.error.message);
 
-  const [updated] = await db
-    .update(breadTypes)
-    .set(parsed.data)
-    .where(eq(breadTypes.id, breadTypeId))
-    .returning();
+  // Name and on/off go through the shared writes (the MCP approval path calls
+  // the same ones); the other fields keep the generic update.
+  const { name, isActive, ...rest } = parsed.data;
+  if (name !== undefined) {
+    const renamed = await renameBread(breadType.groupId, breadTypeId, name);
+    if (!renamed.ok) return errorResponse(renamed.error, renamed.status);
+  }
+  if (isActive !== undefined) {
+    const toggled = await setBreadActive(breadType.groupId, breadTypeId, isActive);
+    if (!toggled.ok) return errorResponse(toggled.error, toggled.status);
+  }
+  if (Object.keys(rest).length > 0) {
+    await db.update(breadTypes).set(rest).where(eq(breadTypes.id, breadTypeId));
+  }
 
+  const [updated] = await db.select().from(breadTypes).where(eq(breadTypes.id, breadTypeId)).limit(1);
   revalidatePublicSite(breadType.groupId);
   return jsonResponse({ breadType: updated });
 });
@@ -114,11 +125,9 @@ export const DELETE = withAuth(async (request, auth) => {
   }
 
   // Soft-delete: deactivate instead of deleting
-  const [updated] = await db
-    .update(breadTypes)
-    .set({ isActive: false })
-    .where(eq(breadTypes.id, breadTypeId))
-    .returning();
+  const off = await setBreadActive(breadType.groupId, breadTypeId, false);
+  if (!off.ok) return errorResponse(off.error, off.status);
+  const [updated] = await db.select().from(breadTypes).where(eq(breadTypes.id, breadTypeId)).limit(1);
 
   revalidatePublicSite(breadType.groupId);
   return jsonResponse({ breadType: updated });

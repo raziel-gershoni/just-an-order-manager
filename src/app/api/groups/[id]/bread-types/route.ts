@@ -1,9 +1,9 @@
 import { withAuth, jsonResponse, errorResponse } from '@/lib/api-utils';
 import { db } from '@/db';
 import { breadTypes, breadSizes, breadTypeSizes, breadAdditions, breadTypeAdditions } from '@/db/schema';
-import { eq, asc, sql, inArray, and } from 'drizzle-orm';
+import { eq, asc, inArray } from 'drizzle-orm';
 import { z } from 'zod/v4';
-import { revalidatePublicSite } from '@/lib/public-site';
+import { createBreadType } from '@/lib/catalog-writes';
 
 function getGroupId(url: string): number {
   const parts = new URL(url).pathname.split('/');
@@ -108,90 +108,35 @@ export const POST = withAuth(async (request, auth) => {
   const parsed = createBreadTypeSchema.safeParse(body);
   if (!parsed.success) return errorResponse(parsed.error.message);
 
-  const [{ maxSort }] = await db
-    .select({ maxSort: sql<number>`coalesce(max(${breadTypes.sortOrder}), -1)` })
-    .from(breadTypes)
-    .where(eq(breadTypes.groupId, groupId));
+  const created = await createBreadType(groupId, {
+    name: parsed.data.name,
+    description: parsed.data.description,
+  });
+  if (!created.ok) return errorResponse(created.error, created.status);
 
-  const [breadType] = await db
-    .insert(breadTypes)
-    .values({
-      groupId,
-      name: parsed.data.name,
-      description: parsed.data.description,
-      sortOrder: maxSort + 1,
+  const [breadType] = await db.select().from(breadTypes).where(eq(breadTypes.id, created.breadTypeId)).limit(1);
+  const sizeLinks = await db
+    .select({
+      id: breadSizes.id,
+      name: breadSizes.name,
+      weightGrams: breadSizes.weightGrams,
+      price: breadSizes.price,
+      priceOverride: breadTypeSizes.priceOverride,
+      isActive: breadSizes.isActive,
     })
-    .returning();
+    .from(breadTypeSizes)
+    .innerJoin(breadSizes, eq(breadTypeSizes.breadSizeId, breadSizes.id))
+    .where(eq(breadTypeSizes.breadTypeId, breadType.id))
+    .orderBy(asc(breadTypeSizes.sortOrder), asc(breadSizes.id));
+  const additionLinks = await db
+    .select({ id: breadAdditions.id, name: breadAdditions.name, isActive: breadAdditions.isActive })
+    .from(breadTypeAdditions)
+    .innerJoin(breadAdditions, eq(breadTypeAdditions.breadAdditionId, breadAdditions.id))
+    .where(eq(breadTypeAdditions.breadTypeId, breadType.id))
+    .orderBy(asc(breadTypeAdditions.sortOrder), asc(breadAdditions.id));
 
-  // Auto-enable any default global sizes for this fresh type
-  const sizeDefaults = await db
-    .select()
-    .from(breadSizes)
-    .where(
-      and(
-        eq(breadSizes.groupId, groupId),
-        eq(breadSizes.isDefault, true),
-        eq(breadSizes.isActive, true)
-      )
-    )
-    // The index becomes the new type's size order: keep the sizes' own order.
-    .orderBy(asc(breadSizes.sortOrder), asc(breadSizes.id));
-
-  if (sizeDefaults.length > 0) {
-    await db.insert(breadTypeSizes).values(
-      sizeDefaults.map((s, idx) => ({
-        breadTypeId: breadType.id,
-        breadSizeId: s.id,
-        sortOrder: idx,
-      }))
-    );
-  }
-
-  // Auto-enable any default global additions for this fresh type
-  const additionDefaults = await db
-    .select()
-    .from(breadAdditions)
-    .where(
-      and(
-        eq(breadAdditions.groupId, groupId),
-        eq(breadAdditions.isDefault, true),
-        eq(breadAdditions.isActive, true)
-      )
-    )
-    .orderBy(asc(breadAdditions.sortOrder), asc(breadAdditions.id));
-
-  if (additionDefaults.length > 0) {
-    await db.insert(breadTypeAdditions).values(
-      additionDefaults.map((a, idx) => ({
-        breadTypeId: breadType.id,
-        breadAdditionId: a.id,
-        sortOrder: idx,
-      }))
-    );
-  }
-
-  // A fresh active type (with its auto-enabled default sizes) shows on the
-  // public pricelist immediately — purge its cache.
-  revalidatePublicSite(groupId);
   return jsonResponse(
-    {
-      breadType: {
-        ...breadType,
-        enabledSizes: sizeDefaults.map((s) => ({
-          id: s.id,
-          name: s.name,
-          weightGrams: s.weightGrams,
-          price: s.price,
-          priceOverride: null,
-          isActive: s.isActive,
-        })),
-        enabledAdditions: additionDefaults.map((a) => ({
-          id: a.id,
-          name: a.name,
-          isActive: a.isActive,
-        })),
-      },
-    },
+    { breadType: { ...breadType, enabledSizes: sizeLinks, enabledAdditions: additionLinks } },
     201
   );
 });
