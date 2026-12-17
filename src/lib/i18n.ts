@@ -102,6 +102,7 @@ const translations: Record<string, string> = {
   'mixing.already_answered_anon': 'כבר נענה',
   'mixing.reply_mix_title': 'לישה היום, אפייה מחר',
   'mixing.reply_bake_title': 'אפייה היום',
+  'mixing.weights_on_screen': 'משקלות הלישה במסך המטבח',
   'mixing.reply_total': 'סה"כ',
   // The question about open בהקדם orders (src/lib/asap-question.ts)
   'mixing.q_title': 'לישה או אפייה היום? הזמנות בהקדם שעוד לא נענו',
@@ -634,6 +635,10 @@ const translations: Record<string, string> = {
   'notify.total_today': 'סה"כ הזמנות להיום',
   'notify.total_asap': 'סה"כ בהקדם',
   'notify.morning_summary': 'סיכום אפייה להיום',
+  'notify.today_title': 'אופים היום',
+  'notify.today_total': 'סה"כ היום',
+  'notify.on_screen_weights': 'הפירוט והמשקלות במסך המטבח',
+  'notify.on_screen': 'הפירוט במסך המטבח',
   'notify.prep_title': 'מחר אופים, זמן להתחיל הכנות',
   'notify.prep_total': 'סה"כ מחר',
   'notify.prep_heading': 'להכין',

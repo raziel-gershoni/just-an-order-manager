@@ -20,6 +20,7 @@ import { respondToInvite } from '@/lib/invites';
 import { bakeForOrders, todayDigestText, weekDigestText } from '@/lib/day-digest';
 import { buildRecipeBlockForOrders } from '@/lib/order-recipe';
 import { answerMixingDay } from '@/lib/asap-mixing';
+import { getKitchenShowRecipe } from '@/lib/asap';
 import { mixingReplyText } from '@/lib/notifications';
 import { siteBaseUrl } from '@/lib/site-url';
 import { createDraft, setDraftReply } from '@/lib/order-drafts';
@@ -557,7 +558,7 @@ function setupHandlers(bot: import('grammy').Bot) {
         return;
       }
       const recipeBlock = answer === 'mix' ? await buildRecipeBlockForOrders([orderId]) : '';
-      await ctx.reply(mixingReplyText(answer, bake, recipeBlock, lang), { parse_mode: 'HTML' });
+      await ctx.reply(mixingReplyText(answer, bake, recipeBlock, lang, await getKitchenShowRecipe(order.groupId)), { parse_mode: 'HTML' });
     } catch (err) {
       console.error('[asap-question] the reply after the answer failed', { orderId, answer }, err);
     }

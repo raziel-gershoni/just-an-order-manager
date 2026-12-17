@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { groups } from '@/db/schema';
 import { todayStr } from '@/lib/date-utils';
-import { sendMorningSummary, notifyRemindersStalled } from '@/lib/notifications';
+import { notifyRemindersStalled } from '@/lib/notifications';
 import { findMissedRecurringReminders } from '@/lib/reminder-health';
-import { morningBake } from '@/lib/day-digest';
 import { isRestDay } from '@/lib/rest-days';
 import { sendOverdueNudge, sendPendingApprovalNudge, sendUnpaidNudge } from '@/lib/order-nudges';
 
@@ -12,9 +11,6 @@ export const maxDuration = 60;
 
 interface Stats {
   total: number;
-  sent: number;
-  skipped: number;
-  failed: number;
   /** Telegram deliveries across every message this cron sends. */
   notified: number;
   notifyFailed: number;
@@ -49,9 +45,6 @@ async function handler(request: Request) {
 
   const stats: Stats = {
     total: allGroups.length,
-    sent: 0,
-    skipped: 0,
-    failed: 0,
     notified: 0,
     notifyFailed: 0,
     approvalNudges: 0,
@@ -74,11 +67,7 @@ async function handler(request: Request) {
       console.error(`[cron/morning-reminder] rest-day check failed for group ${group.id}:`, err);
     }
 
-    await sendBakingSummary(group.id, today, stats);
-
-    // The nudges are deliberately independent of the baking summary — a group
-    // with nothing in the oven today can still have orders nobody approved or
-    // settled or delivered — and independent of each other, so one bad query
+    // The nudges are independent of each other, so one bad query
     // can't mute the rest of the morning.
     try {
       const result = await sendPendingApprovalNudge(group.id, 'office');
@@ -135,31 +124,6 @@ async function handler(request: Request) {
 
   console.log('[cron/morning-reminder] done:', stats);
   return NextResponse.json({ ok: true, ...stats });
-}
-
-/** Today's bake, grouped by bread type, with the per-type recipe block. */
-async function sendBakingSummary(groupId: number, today: string, stats: Stats) {
-  try {
-    const bake = await morningBake(groupId, today);
-    if (!bake) {
-      stats.skipped++;
-      return;
-    }
-
-    const { sent: okCount, failed: failCount } = await sendMorningSummary(groupId, bake);
-    stats.sent++;
-    stats.notified += okCount;
-    stats.notifyFailed += failCount;
-    // sendToRecipients already logs each failed send; surface the group tally too.
-    if (failCount > 0) {
-      console.warn(
-        `[cron/morning-reminder] group ${groupId}: ${failCount} baker notification(s) failed to deliver`
-      );
-    }
-  } catch (err) {
-    stats.failed++;
-    console.error(`[cron/morning-reminder] group ${groupId} failed:`, err);
-  }
 }
 
 // POST only. QStash calls these with POST (Upstash-Method: POST in

@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { groups } from '@/db/schema';
 import { addDaysStr, israelHour, todayStr } from '@/lib/date-utils';
-import { sendPrepReminder } from '@/lib/notifications';
-import { prepBake } from '@/lib/day-digest';
+import { sendDayMessage } from '@/lib/notifications';
+import { prepBake, todayBake } from '@/lib/day-digest';
+import { getKitchenShowRecipe } from '@/lib/asap';
 import { prepSlotSends } from '@/lib/prep-reminder';
 import { restDays } from '@/lib/rest-days';
 import { askAsapQuestion } from '@/lib/asap-question';
@@ -11,7 +12,8 @@ import { askAsapQuestion } from '@/lib/asap-question';
 export const maxDuration = 60;
 
 /**
- * Day-before prep reminder for bakers. QStash fires it at 06:00 and 20:00
+ * The bakers' day message: today's bake (morning slot only) and the
+ * day-before prep reminder, as one message. QStash fires it at 06:00 and 20:00
  * Israel time daily; prepSlotSends follows each bakery's rest days (Yom Tov
  * treated as Shabbat): 06:00 on a day that is not a rest day, 20:00 on the
  * evening the rest ends. For a plain week that is 06:00 Sun-Fri, 20:00 Sat. It always
@@ -57,12 +59,20 @@ async function handler(request: Request) {
         stats.askFailed++;
         console.error(`[asap-question] group ${group.id} failed:`, err);
       }
-      const bake = await prepBake(group.id, tomorrow);
-      if (!bake) {
+      // One day message: today's bake in the morning slot, tomorrow's prep in both.
+      const [todayPart, tomorrowBake] = await Promise.all([
+        hour < 12 ? todayBake(group.id, today) : Promise.resolve(null),
+        prepBake(group.id, tomorrow),
+      ]);
+      if (!todayPart && !tomorrowBake) {
         stats.skipped++;
         continue;
       }
-      const { sent, failed } = await sendPrepReminder(group.id, tomorrow, bake);
+      const { sent, failed } = await sendDayMessage(group.id, {
+        today: todayPart,
+        tomorrow: tomorrowBake ? { date: tomorrow, ...tomorrowBake } : null,
+        weightsOnScreen: await getKitchenShowRecipe(group.id),
+      });
       stats.sent++;
       stats.notified += sent;
       stats.notifyFailed += failed;

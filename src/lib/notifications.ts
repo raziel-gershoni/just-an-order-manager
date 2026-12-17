@@ -662,71 +662,6 @@ export async function notifyMemberJoined(
   );
 }
 
-export async function sendMorningSummary(
-  groupId: number,
-  bake: {
-    /** Everything baking today; an answered בהקדם order's lines carry `isAsap` and are tagged. */
-    today: { customerName: string; breadTypeName: string; quantity: number; isAsap?: boolean }[];
-    /** The lines of בהקדם orders nobody has answered yet, kept apart from today. */
-    asap: { customerName: string; breadTypeName: string; quantity: number }[];
-    recipeBlock?: string;
-  }
-): Promise<{ sent: number; failed: number }> {
-  if (bake.today.length === 0 && bake.asap.length === 0) return { sent: 0, failed: 0 };
-
-  const recipients = await getRecipientsByRole(groupId, ['baker']);
-  return await sendToRecipients(recipients, (lang) => {
-    const lines = [`<b>📋 ${t('notify.morning_summary', lang)}</b>`, ''];
-
-    // One block per bread type, with who ordered it
-    const typeBlock = (rows: typeof bake.today) => {
-      const byType: Record<string, { customers: string[]; total: number }> = {};
-      for (const o of rows) {
-        if (!byType[o.breadTypeName]) {
-          byType[o.breadTypeName] = { customers: [], total: 0 };
-        }
-        byType[o.breadTypeName].customers.push(
-          `${esc(o.customerName)} (${o.quantity})${o.isAsap ? ` · ${t('delivery.asap', lang)}` : ''}`
-        );
-        byType[o.breadTypeName].total += o.quantity;
-      }
-
-      for (const [type, data] of Object.entries(byType)) {
-        lines.push(
-          `<b>${esc(type)}</b> — ${data.total} ${t('notify.loaves', lang)}`
-        );
-        for (const c of data.customers) {
-          lines.push(`  • ${c}`);
-        }
-        lines.push('');
-      }
-    };
-    const loaves = (rows: typeof bake.today) => rows.reduce((sum, o) => sum + o.quantity, 0);
-
-    if (bake.asap.length > 0) {
-      lines.push(`<b>${t('delivery.asap', lang)}</b>`);
-      typeBlock(bake.asap);
-      lines.push(`<b>${t('notify.total_asap', lang)}:</b> ${loaves(bake.asap)} ${t('notify.loaves', lang)}`);
-      lines.push('');
-      lines.push(`<b>${t('dash.today', lang)}</b>`);
-    }
-
-    if (bake.today.length === 0) {
-      lines.push(t('notify.no_orders_today', lang));
-    } else {
-      typeBlock(bake.today);
-      lines.push(
-        `<b>${t('notify.total_today', lang)}:</b> ${loaves(bake.today)} ${t('notify.loaves', lang)}`
-      );
-      if (bake.recipeBlock) {
-        lines.push('', bake.recipeBlock);
-      }
-    }
-
-    return lines.join('\n');
-  });
-}
-
 /** The bread lines and their total, one line per bread type (Telegram HTML). */
 function breadTotalLines(bakeLines: BakeLine[], lang: 'en' | 'he', totalKey = 'notify.prep_total'): string[] {
   const lines: string[] = [];
@@ -782,27 +717,63 @@ export function mixingReplyText(
   kind: 'mix' | 'bake',
   bake: { lines: BakeLine[]; prep: PrepLine[] },
   recipeBlock: string,
-  lang: 'en' | 'he'
+  lang: 'en' | 'he',
+  weightsOnScreen: boolean
 ): string {
   if (kind === 'bake') {
     return [`<b>🍞 ${t('mixing.reply_bake_title', lang)}</b>`, ...breadTotalLines(bake.lines, lang, 'mixing.reply_total')].join('\n');
   }
   const prep = prepSectionLines(bake.prep, lang);
   const lines = [`<b>🥣 ${t('mixing.reply_mix_title', lang)}</b>`, ...prep];
-  if (recipeBlock) lines.push('', recipeBlock);
+  // The kitchen screen carries the weights; Telegram keeps only the starter and tangzhong grams.
+  if (recipeBlock) lines.push('', weightsOnScreen ? `<i>${t('mixing.weights_on_screen', lang)}</i>` : recipeBlock);
   if (prep.length === 0 && !recipeBlock) lines.push(...breadTotalLines(bake.lines, lang, 'mixing.reply_total'));
   return lines.join('\n');
 }
 
-/** Sends the prep reminder to the bakers; the caller has already checked there is something to say. */
-export async function sendPrepReminder(
+/** What a day message says about today's bake: the bread lines, and the weights unless the screen has them. */
+function todayPartLines(
+  today: { lines: BakeLine[]; recipeBlock?: string },
+  weightsOnScreen: boolean,
+  lang: Lang
+): string[] {
+  const out = [`🍞 <b>${t('notify.today_title', lang)}</b>`, ...breadTotalLines(today.lines, lang, 'notify.today_total')];
+  if (weightsOnScreen) return [...out, `<i>${t('notify.on_screen_weights', lang)}</i>`];
+  if (today.recipeBlock) out.push('', today.recipeBlock);
+  return [...out, `<i>${t('notify.on_screen', lang)}</i>`];
+}
+
+/**
+ * The bakers' day message (Telegram HTML): today's bake (morning slot only),
+ * then, after a blank line, tomorrow's prep as the prep reminder has it. Null
+ * when both are empty.
+ */
+export function dayMessageText(
+  parts: {
+    today: { lines: BakeLine[]; recipeBlock?: string } | null;
+    tomorrow: { date: string; lines: BakeLine[]; prep: PrepLine[] } | null;
+    weightsOnScreen: boolean;
+  },
+  lang: Lang
+): string | null {
+  const blocks: string[] = [];
+  if (parts.today && parts.today.lines.length > 0) {
+    blocks.push(todayPartLines(parts.today, parts.weightsOnScreen, lang).join('\n'));
+  }
+  if (parts.tomorrow && parts.tomorrow.lines.length > 0) {
+    blocks.push(prepReminderText(parts.tomorrow.date, parts.tomorrow, lang));
+  }
+  return blocks.length > 0 ? blocks.join('\n\n') : null;
+}
+
+/** Sends the day message to the bakers; nothing goes out when it has nothing to say. */
+export async function sendDayMessage(
   groupId: number,
-  tomorrow: string,
-  bake: { lines: BakeLine[]; prep: PrepLine[] }
+  parts: Parameters<typeof dayMessageText>[0]
 ): Promise<{ sent: number; failed: number }> {
-  if (bake.lines.length === 0) return { sent: 0, failed: 0 };
+  if (dayMessageText(parts, 'he') === null) return { sent: 0, failed: 0 };
   const recipients = await getRecipientsByRole(groupId, ['baker']);
-  return await sendToRecipients(recipients, (lang) => prepReminderText(tomorrow, bake, lang));
+  return await sendToRecipients(recipients, (lang) => dayMessageText(parts, lang) ?? '');
 }
 
 // ---- A customer's WhatsApp message, forwarded to Telegram ----

@@ -257,33 +257,26 @@ async function bakeLines(rows: { id: number; customerName: string; isAsap?: bool
 }
 
 /**
- * The morning bake: the lines of everything baking today (answered בהקדם
- * orders first), the separate lines of the unanswered בהקדם orders, and
- * today's recipe block. Null when both are empty.
+ * What bakes today, for the bakers' day message: the lines of every order
+ * baking today (answered בהקדם orders included, tagged) and today's recipe
+ * block. The unanswered בהקדם orders are not here: the question sent at the
+ * same slot lists them. Null when nothing bakes today.
  */
-export async function morningBake(
+export async function todayBake(
   groupId: number,
   today: string
-): Promise<{ today: BakeLine[]; asap: BakeLine[]; recipeBlock?: string } | null> {
+): Promise<{ lines: BakeLine[]; recipeBlock?: string } | null> {
   const todayOrders = await db
     .select({ id: orders.id, customerName: customers.name, isAsap: sql<boolean>`${orders.deliveryType} = 'asap'` })
     .from(orders)
     .innerJoin(customers, eq(orders.customerId, customers.id))
-    .where(
-      and(
-        eq(orders.groupId, groupId),
-        bakesOn(today),
-        stillToBake()
-      )
-    )
+    .where(and(eq(orders.groupId, groupId), bakesOn(today), stillToBake()))
     .orderBy(asc(asapFirst), asc(orders.id));
-  const asapOrders = await loadUnansweredAsap(groupId);
 
-  const todayLines = await bakeLines(todayOrders);
-  const asapLines = await bakeLines(asapOrders);
-  if (todayLines.length === 0 && asapLines.length === 0) return null;
+  const lines = await bakeLines(todayOrders);
+  if (lines.length === 0) return null;
 
-  // Build per-type recipe block for the baker (Hebrew); today's orders only.
+  // The bread list still goes out when the recipes can't be read.
   let recipeBlock: string | undefined;
   try {
     recipeBlock = (await buildRecipeBlockForOrders(todayOrders.map((o) => o.id))) || undefined;
@@ -291,10 +284,10 @@ export async function morningBake(
     console.error(`[day-digest] recipe block failed for group ${groupId}:`, err);
   }
 
-  return { today: todayLines, asap: asapLines, recipeBlock };
+  return { lines, recipeBlock };
 }
 
-/** Orders that still need baking: the morning summary's and the prep reminder's shared status filter. */
+/** Orders that still need baking: the day message's today and tomorrow parts' shared status filter. */
 function stillToBake() {
   return and(ne(orders.status, 'cancelled'), ne(orders.status, 'delivered'));
 }
