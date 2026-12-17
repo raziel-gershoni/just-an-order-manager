@@ -234,6 +234,7 @@ export async function notifyNewOrder(
  */
 export async function notifyPendingApproval(
   groupId: number,
+  audience: 'office' | 'kitchen',
   pending: {
     id: number;
     customerName: string;
@@ -242,7 +243,7 @@ export async function notifyPendingApproval(
   }[],
   more: number
 ): Promise<{ sent: number; failed: number }> {
-  const recipients = await getRecipientsByRole(groupId, ['baker']);
+  const recipients = await getRecipientsByRole(groupId, [audience === 'office' ? 'manager' : 'baker']);
   // .row() *between* buttons, never after the last — a trailing call leaves an
   // empty row in the markup Telegram has no use for.
   const keyboard = new InlineKeyboard();
@@ -290,8 +291,8 @@ export function overdueText(overdue: OverdueRow[], more: number, lang: 'en' | 'h
 }
 
 /**
- * Daily nudge: orders whose day has passed but that are still open. The same
- * people as the approval nudge, and deliberately without buttons: the fix
+ * Daily nudge: orders whose day has passed but that are still open. Owner and
+ * managers (the people who act on it), and deliberately without buttons: the fix
  * differs per order (deliver, cancel or move the date), only a `ready` order
  * can be delivered in one step, and delivering creates the charge and can
  * message the customer, days late.
@@ -301,8 +302,41 @@ export async function notifyOverdueOrders(
   overdue: OverdueRow[],
   more: number
 ): Promise<{ sent: number; failed: number }> {
-  const recipients = await getRecipientsByRole(groupId, ['baker']);
+  const recipients = await getRecipientsByRole(groupId, ['manager']);
   return sendToRecipients(recipients, (lang) => overdueText(overdue, more, lang));
+}
+
+export interface WeeklySummaryData {
+  delivered: number;
+  turnover: number;
+  debtors: { name: string; owed: number }[];
+}
+
+export function weeklySummaryText(data: WeeklySummaryData, lang: Lang): string {
+  const lines = [
+    `<b>📊 ${t('notify.weekly_summary', lang)}</b>`,
+    '',
+    `<b>${t('general.orders_fulfilled', lang)}:</b> ${data.delivered}`,
+    // מחזור, not הכנסות: this sums the CHARGES written this week —
+    // what was billed, whether or not the money came in. Money received
+    // is a separate row (type 'payment') that this never reads, and the
+    // unpaid part of it shows up again in the יתרות חוב list below.
+    `<b>${t('general.turnover', lang)}:</b> ₪${data.turnover.toFixed(0)}`,
+  ];
+  if (data.debtors.length > 0) {
+    lines.push('');
+    lines.push(`<b>${t('general.outstanding', lang)}:</b>`);
+    for (const d of data.debtors) {
+      lines.push(`  • ${escapeHtml(d.name)}: ₪${Math.abs(d.owed).toFixed(0)}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** Saturday night's summary. Owner and managers only: it shows turnover and every debt. */
+export async function notifyWeeklySummary(groupId: number, data: WeeklySummaryData): Promise<{ sent: number; failed: number }> {
+  const recipients = await getRecipientsByRole(groupId, ['manager']);
+  return sendToRecipients(recipients, (lang) => weeklySummaryText(data, lang));
 }
 
 /**

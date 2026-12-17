@@ -48,8 +48,13 @@ export interface NudgeResult {
 /**
  * Orders still sitting at `pending` with their delivery ahead of them — nobody
  * ever tapped אשר. Returns null when there's nothing to chase (no message).
+ * `audience` picks who gets the list: the office (managers) at 06:00, the
+ * kitchen (bakers) at noon; the owner is in both.
  */
-export async function sendPendingApprovalNudge(groupId: number): Promise<NudgeResult | null> {
+export async function sendPendingApprovalNudge(
+  groupId: number,
+  audience: 'office' | 'kitchen'
+): Promise<NudgeResult | null> {
   const today = todayStr();
   const rows = await db
     .select({
@@ -71,6 +76,7 @@ export async function sendPendingApprovalNudge(groupId: number): Promise<NudgeRe
 
   const { sent, failed } = await notifyPendingApproval(
     groupId,
+    audience,
     shown.map((o) => ({ ...o, items: itemsByOrder[o.id] ?? [] })),
     rows.length - shown.length
   );

@@ -4,6 +4,7 @@ import { db } from '@/db';
 import { groups } from '@/db/schema';
 import { todayStr } from '@/lib/date-utils';
 import { notifyShabbatTimesStale } from '@/lib/notifications';
+import { isRestDay } from '@/lib/rest-days';
 import { refreshShabbatTimes, shabbatCoverageGap } from '@/lib/shabbat-times';
 
 export const maxDuration = 60;
@@ -39,7 +40,8 @@ async function handler(request: Request) {
       if (result === 'failed') stats.failed++;
       if (result === 'off') continue;
       const gap = await shabbatCoverageGap(id, today);
-      if (gap) {
+      // The times are refreshed every day, but the warning waits for a morning that is not a rest day.
+      if (gap && !(await isRestDay(id, today))) {
         const sent = await notifyShabbatTimesStale(id, gap.through);
         stats.warned++;
         stats.notified += sent.sent;

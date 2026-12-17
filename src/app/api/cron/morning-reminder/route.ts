@@ -5,6 +5,7 @@ import { todayStr } from '@/lib/date-utils';
 import { sendMorningSummary, notifyRemindersStalled } from '@/lib/notifications';
 import { findMissedRecurringReminders } from '@/lib/reminder-health';
 import { morningBake } from '@/lib/day-digest';
+import { isRestDay } from '@/lib/rest-days';
 import { sendOverdueNudge, sendPendingApprovalNudge, sendUnpaidNudge } from '@/lib/order-nudges';
 
 export const maxDuration = 60;
@@ -23,6 +24,8 @@ interface Stats {
   /** Groups warned that the recurring reminder has stopped running. */
   stalledWarnings: number;
   nudgeFailed: number;
+  /** Groups skipped because today is a rest day. */
+  restDay: number;
 }
 
 async function handler(request: Request) {
@@ -56,9 +59,21 @@ async function handler(request: Request) {
     unpaidNudges: 0,
     stalledWarnings: 0,
     nudgeFailed: 0,
+    restDay: 0,
   };
 
   for (const group of allGroups) {
+    // Nothing goes out on Shabbat or Yom Tov: the bakery is resting.
+    try {
+      if (await isRestDay(group.id, today)) {
+        stats.restDay++;
+        continue;
+      }
+    } catch (err) {
+      // Unknown is not a rest day: send as before rather than lose a working morning.
+      console.error(`[cron/morning-reminder] rest-day check failed for group ${group.id}:`, err);
+    }
+
     await sendBakingSummary(group.id, today, stats);
 
     // The nudges are deliberately independent of the baking summary — a group
@@ -66,7 +81,7 @@ async function handler(request: Request) {
     // settled or delivered — and independent of each other, so one bad query
     // can't mute the rest of the morning.
     try {
-      const result = await sendPendingApprovalNudge(group.id);
+      const result = await sendPendingApprovalNudge(group.id, 'office');
       if (result) {
         stats.approvalNudges++;
         stats.notified += result.sent;

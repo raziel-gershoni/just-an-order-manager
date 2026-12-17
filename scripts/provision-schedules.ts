@@ -45,7 +45,13 @@ const SCHEDULES = [
     id: 'razei-morning-reminder',
     path: '/api/cron/morning-reminder',
     cron: 'CRON_TZ=Asia/Jerusalem 0 6 * * *',
-    what: 'baking summary + approval/overdue/unpaid nudges',
+    what: 'baking summary + approval/overdue/unpaid nudges (not on rest days)',
+  },
+  {
+    id: 'razei-approval-reminder',
+    path: '/api/cron/approval-reminder',
+    cron: 'CRON_TZ=Asia/Jerusalem 0 12 * * *',
+    what: 'awaiting-approval list for the bakers (not on rest days)',
   },
   {
     id: 'razei-prep-reminder',

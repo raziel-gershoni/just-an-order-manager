@@ -1,19 +1,14 @@
 import { NextResponse } from 'next/server';
-import { escapeHtml } from '@/lib/telegram-html';
-import { outboundAllowed, logSuppressed } from '@/lib/outbound';
 import { db } from '@/db';
 import {
   groups,
   orders,
   payments,
   customers,
-  groupMembers,
-  users,
 } from '@/db/schema';
 import { eq, and, asc, gte, lt, sql } from 'drizzle-orm';
 import { addDaysStr, israelMidnight, todayStr } from '@/lib/date-utils';
-import { getBot } from '@/lib/bot';
-import { t } from '@/lib/i18n';
+import { notifyWeeklySummary } from '@/lib/notifications';
 
 export const maxDuration = 60;
 
@@ -87,55 +82,13 @@ async function handler(request: Request) {
         // Biggest debt first, as on the home screen.
         .orderBy(asc(sql`SUM(${payments.amount})`), asc(customers.name), asc(payments.customerId));
 
-      const members = await db
-        .select({
-          telegramId: users.telegramId,
-          language: users.language,
-        })
-        .from(groupMembers)
-        .innerJoin(users, eq(groupMembers.userId, users.id))
-        .where(eq(groupMembers.groupId, group.id));
-
-      for (const member of members) {
-        const lang = member.language as 'en' | 'he';
-        const lines = [
-          `<b>📊 ${t('notify.weekly_summary', lang)}</b>`,
-          '',
-          `<b>${t('general.orders_fulfilled', lang)}:</b> ${deliveredResult.count}`,
-          // מחזור, not הכנסות: this sums the CHARGES written this week —
-          // what was billed, whether or not the money came in. Money received
-          // is a separate row (type 'payment') that this never reads, and the
-          // unpaid part of it shows up again in the יתרות חוב list below.
-          `<b>${t('general.turnover', lang)}:</b> ₪${Number(revenueResult.total).toFixed(0)}`,
-        ];
-
-        if (debtors.length > 0) {
-          lines.push('');
-          lines.push(`<b>${t('general.outstanding', lang)}:</b>`);
-          for (const d of debtors) {
-            lines.push(
-              `  • ${escapeHtml(d.customerName)}: ₪${Math.abs(Number(d.balance)).toFixed(0)}`
-            );
-          }
-        }
-
-        try {
-          // Reaches getBot() directly rather than through notifications.ts, so
-          // it needs its own check — this is the send that would message every
-          // member of every group.
-          if (!outboundAllowed()) {
-            logSuppressed(`weekly summary to ${member.telegramId}`);
-            continue;
-          }
-          await getBot().api.sendMessage(member.telegramId, lines.join('\n'), {
-            parse_mode: 'HTML',
-          });
-        } catch (err) {
-          console.warn(
-            `[cron/weekly-summary] sendMessage to ${member.telegramId} failed:`,
-            err instanceof Error ? err.message : err
-          );
-        }
+      const result = await notifyWeeklySummary(group.id, {
+        delivered: Number(deliveredResult.count),
+        turnover: Number(revenueResult.total),
+        debtors: debtors.map((d) => ({ name: d.customerName, owed: Number(d.balance) })),
+      });
+      if (result.failed > 0) {
+        console.warn(`[cron/weekly-summary] group ${group.id}: ${result.failed} send(s) failed`);
       }
       stats.sent++;
     } catch (err) {

@@ -37,6 +37,11 @@ export async function restDays(groupId: number, from: string, to: string): Promi
   return restDaysFrom(times, from, to);
 }
 
+/** Whether `day` is a rest day (Shabbat or Yom Tov) for the bakery. */
+export async function isRestDay(groupId: number, day: string): Promise<boolean> {
+  return (await restDays(groupId, day, day)).has(day);
+}
+
 /** No mixing on the eve of a rest day: a mixing day is allowed when the next day is not a rest day. */
 export function mixingDayAllowed(day: string, rest: Set<string>): boolean {
   return !rest.has(addDaysStr(day, 1));
