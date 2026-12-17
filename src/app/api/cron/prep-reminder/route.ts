@@ -60,8 +60,9 @@ async function handler(request: Request) {
         console.error(`[asap-question] group ${group.id} failed:`, err);
       }
       // One day message: today's bake in the morning slot, tomorrow's prep in both.
+      const weightsOnScreen = await getKitchenShowRecipe(group.id);
       const [todayPart, tomorrowBake] = await Promise.all([
-        hour < 12 ? todayBake(group.id, today) : Promise.resolve(null),
+        hour < 12 ? todayBake(group.id, today, { withRecipe: !weightsOnScreen }) : Promise.resolve(null),
         prepBake(group.id, tomorrow),
       ]);
       if (!todayPart && !tomorrowBake) {
@@ -71,7 +72,7 @@ async function handler(request: Request) {
       const { sent, failed } = await sendDayMessage(group.id, {
         today: todayPart,
         tomorrow: tomorrowBake ? { date: tomorrow, ...tomorrowBake } : null,
-        weightsOnScreen: await getKitchenShowRecipe(group.id),
+        weightsOnScreen,
       });
       stats.sent++;
       stats.notified += sent;

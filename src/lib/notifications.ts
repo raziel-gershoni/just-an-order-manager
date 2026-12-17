@@ -4,7 +4,7 @@ import { outboundAllowed, logSuppressed } from './outbound';
 import { GrammyError, InlineKeyboard, InputFile } from 'grammy';
 import { db } from '@/db';
 import { groupMembers, users } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { t, type Lang } from './i18n';
 import { recipientsLine } from './recipients-line';
 import type { BakeLine, PrepLine } from './day-digest';
@@ -40,8 +40,6 @@ function shortName(name: string, max = 18): string {
 /** Shared with the bot and the cron digests — see src/lib/telegram-html.ts. */
 const esc = escapeHtml;
 
-export { recipientsLine };
-
 interface Recipient {
   chatId: string;
   language: 'en' | 'he';
@@ -63,7 +61,8 @@ async function getRecipientsByRole(
     })
     .from(groupMembers)
     .innerJoin(users, eq(groupMembers.userId, users.id))
-    .where(eq(groupMembers.groupId, groupId));
+    .where(eq(groupMembers.groupId, groupId))
+    .orderBy(asc(users.id));
 
   return members
     .filter((m) => targetRoles.includes(m.role) || m.role === 'owner')
@@ -93,7 +92,7 @@ async function sendEach(
     const line = suffix(r.language);
     // A text that plus the line would pass Telegram's cap goes as it is, and
     // the line follows as a message of its own, so the owner's copy never fails.
-    const separate = message.text.length + line.length > TG_TEXT_MAX;
+    const separate = line !== '' && message.text.length + line.length > TG_TEXT_MAX;
     if (separate) console.warn(`[notify] text of ${message.text.length} chars plus the recipients line passes ${TG_TEXT_MAX}, line sent separately`);
     const res = await getBot().api.sendMessage(r.chatId, separate ? message.text : message.text + line, {
       parse_mode: 'HTML',
@@ -690,7 +689,7 @@ function prepSectionLines(prep: PrepLine[], lang: 'en' | 'he'): string[] {
 /**
  * The day-before prep message (Telegram HTML): tomorrow's breads, then how much
  * of each starter and tangzhong to prepare. Grams are whole grams, like the
- * morning recipe block; "להכין" is left out when there is nothing to prepare.
+ * recipe block in the bakers' day message; "להכין" is left out when there is nothing to prepare.
  */
 export function prepReminderText(
   tomorrow: string,
@@ -773,6 +772,15 @@ export async function sendDayMessage(
 ): Promise<{ sent: number; failed: number }> {
   if (dayMessageText(parts, 'he') === null) return { sent: 0, failed: 0 };
   const recipients = await getRecipientsByRole(groupId, ['baker']);
+  // Joined, the two parts can pass Telegram's cap (a recipe block on a busy
+  // day), and then no baker would get either. Over it, they go separately.
+  const tooLong = (['he', 'en'] as const).some((l) => (dayMessageText(parts, l) ?? '').length > TG_TEXT_MAX);
+  if (tooLong && parts.today && parts.tomorrow) {
+    console.warn(`[notify] day message for group ${groupId} passes ${TG_TEXT_MAX}, sent as two messages`);
+    const a = await sendToRecipients(recipients, (lang) => dayMessageText({ ...parts, tomorrow: null }, lang) ?? '');
+    const b = await sendToRecipients(recipients, (lang) => dayMessageText({ ...parts, today: null }, lang) ?? '');
+    return { sent: a.sent + b.sent, failed: a.failed + b.failed };
+  }
   return await sendToRecipients(recipients, (lang) => dayMessageText(parts, lang) ?? '');
 }
 
@@ -799,6 +807,10 @@ export interface WhatsAppForwardTarget {
 
 // Telegram: 4096 characters a message, 1024 a caption. HTML length is counted,
 // which is at least the visible length, so the limits are never exceeded.
+// Telegram's hard cap on one message. TG_TEXT_LIMIT (4000) is the budget the
+// splitting aims for, leaving room for what is added afterwards; this is what
+// the added line is checked against.
+const TG_TEXT_MAX = 4096;
 const TG_TEXT_LIMIT = 4000;
 const TG_CAPTION_LIMIT = 1024;
 /** The "MB" of Telegram's 50 MB file limit and of the size shown to the owner. */
@@ -966,11 +978,6 @@ async function sendForwardedFile(
   await api.sendDocument(chatId, input(), opts);
 }
 
-// Telegram's hard cap on one message. TG_TEXT_LIMIT (4000) is the budget the
-// splitting aims for, leaving room for what is added afterwards; this is what
-// the added line is checked against.
-const TG_TEXT_MAX = 4096;
-
 /**
  * The owner's plan with the who-got-it line ending its last text message, or,
  * when that would pass Telegram's limit, as a message of its own after
@@ -1004,7 +1011,14 @@ async function deliverForward(chatId: string, msg: WhatsAppForward, plan: Forwar
   if (msg.content.kind === 'location') {
     await api.sendLocation(chatId, msg.content.latitude, msg.content.longitude);
   }
-  if (plan.tail) await api.sendMessage(chatId, plan.tail, { parse_mode: 'HTML' });
+  if (plan.tail) {
+    // The content already arrived: a failed who-got-it line must not count the owner as failed.
+    try {
+      await api.sendMessage(chatId, plan.tail, { parse_mode: 'HTML' });
+    } catch (err) {
+      console.error(`[wa-webhook] recipients line to chatId ${chatId} failed:`, describeSendError(err));
+    }
+  }
 }
 
 /**

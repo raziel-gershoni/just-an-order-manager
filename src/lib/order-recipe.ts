@@ -202,7 +202,7 @@ export async function aggregateRecipesForOrders(orderIds: number[]): Promise<Rec
 }
 
 /**
- * The Hebrew recipe block used in the Telegram morning summary and the bot's
+ * The Hebrew recipe block used in the bakers' day message and the bot's
  * /today & /week. Types with no recipe are silently skipped; returns '' when
  * nothing on the day can be weighed out.
  */

@@ -24,7 +24,7 @@ import { awaitingApproval, overdue } from './order-attention';
  * itself in the chat as an inline button rather than a trip into the app.
  *
  * Data gathering lives here; the Telegram wording lives in `notifications`.
- * Callers (the morning cron) own scheduling and per-group error handling.
+ * Callers (the morning and noon crons) own scheduling and per-group error handling.
  */
 
 // The list is capped well under Telegram's message-length limit, and under its

@@ -29,9 +29,14 @@ async function handler(request: Request) {
   const stats = { total: allGroups.length, nudged: 0, restDay: 0, notified: 0, notifyFailed: 0, failed: 0 };
   for (const { id } of allGroups) {
     try {
-      if (await isRestDay(id, today)) {
-        stats.restDay++;
-        continue;
+      try {
+        if (await isRestDay(id, today)) {
+          stats.restDay++;
+          continue;
+        }
+      } catch (err) {
+        // Unknown is not a rest day, as in the morning run: send rather than lose the noon list.
+        console.error(`[cron/approval-reminder] rest-day check failed for group ${id}:`, err);
       }
       const result = await sendPendingApprovalNudge(id, 'kitchen');
       if (result) {

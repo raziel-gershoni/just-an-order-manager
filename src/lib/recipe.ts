@@ -244,7 +244,7 @@ export function gramsRounded(grams: number): number {
 }
 
 /**
- * Build the Hebrew recipe block used in the Telegram morning summary and bot /today output.
+ * Build the Hebrew recipe block used in the bakers' day message and bot /today output.
  * Entries with no recipe are silently skipped. Returns empty string if nothing to show.
  *
  * One line per ingredient kind, in the canonical weighing order, so the flours

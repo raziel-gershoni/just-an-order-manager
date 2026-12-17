@@ -497,7 +497,14 @@ async function updateDeliveredMessage(
     if (!message) return;
     const content = deliveredContent(message);
     if (content === row.content) return;
-    const text = message.text + (await ownerLine(chatId, orderId, row.language));
+    // The names are a nicety: failing to read them must not cost the redraw.
+    let line = '';
+    try {
+      line = await ownerLine(chatId, orderId, row.language);
+    } catch (err) {
+      console.error('[order-buttons] owner recipients line failed, redrawing without it', { chatId, orderId }, err);
+    }
+    const text = message.text + line;
     try {
       // No reply_markup takes the keyboard off.
       await withRetry({ chatId, messageId }, () =>

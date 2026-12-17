@@ -11,7 +11,7 @@ import { escapeHtml } from './telegram-html';
 export function recipientsLine(reached: string[], missed: string[], lang: Lang): string {
   const names = (list: string[]) => list.map(escapeHtml).join(', ');
   const lines: string[] = [];
-  if (reached.length > 0) lines.push(`<i>${t('notify.sent_also', lang).replace('{names}', names(reached))}</i>`);
-  if (missed.length > 0) lines.push(`<i>${t('notify.not_reached', lang).replace('{names}', names(missed))}</i>`);
+  if (reached.length > 0) lines.push(`<i>${t('notify.sent_also', lang).replace('{names}', () => names(reached))}</i>`);
+  if (missed.length > 0) lines.push(`<i>${t('notify.not_reached', lang).replace('{names}', () => names(missed))}</i>`);
   return lines.length > 0 ? `\n\n${lines.join('\n')}` : '';
 }

@@ -260,11 +260,13 @@ async function bakeLines(rows: { id: number; customerName: string; isAsap?: bool
  * What bakes today, for the bakers' day message: the lines of every order
  * baking today (answered בהקדם orders included, tagged) and today's recipe
  * block. The unanswered בהקדם orders are not here: the question sent at the
- * same slot lists them. Null when nothing bakes today.
+ * same slot lists them. Null when nothing bakes today. `withRecipe: false`
+ * skips building the block, for a bakery whose screen carries the weights.
  */
 export async function todayBake(
   groupId: number,
-  today: string
+  today: string,
+  { withRecipe = true }: { withRecipe?: boolean } = {}
 ): Promise<{ lines: BakeLine[]; recipeBlock?: string } | null> {
   const todayOrders = await db
     .select({ id: orders.id, customerName: customers.name, isAsap: sql<boolean>`${orders.deliveryType} = 'asap'` })
@@ -279,7 +281,7 @@ export async function todayBake(
   // The bread list still goes out when the recipes can't be read.
   let recipeBlock: string | undefined;
   try {
-    recipeBlock = (await buildRecipeBlockForOrders(todayOrders.map((o) => o.id))) || undefined;
+    if (withRecipe) recipeBlock = (await buildRecipeBlockForOrders(todayOrders.map((o) => o.id))) || undefined;
   } catch (err) {
     console.error(`[day-digest] recipe block failed for group ${groupId}:`, err);
   }
@@ -353,7 +355,7 @@ export async function bakeForOrders(
   if (lines.length === 0) return null;
 
   // The bread list still goes out when the recipes can't be read, the same as
-  // the morning summary's recipe block; only the להכין part is lost.
+  // the bakers' day message's recipe block; only the להכין part is lost.
   let prep: PrepLine[] = [];
   try {
     const [{ byType }, homeMade] = await Promise.all([

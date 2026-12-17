@@ -130,5 +130,5 @@ async function handler(request: Request) {
 // scripts/provision-schedules.ts) and there are no Vercel crons — vercel.json
 // is empty — so nothing needs GET. Exporting it meant the secret in a URL bar
 // was enough to fire the job from a browser tab; the weekly summary messages
-// every member of every group.
+// the owner and managers of every group.
 export const POST = handler;
