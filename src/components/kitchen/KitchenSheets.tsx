@@ -20,7 +20,6 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
       </header>
       {day.kind === 'asap' && <p className="caveat asap-unset">{t('kitchen.asap_unset')}</p>}
       <KitchenSteps breads={day.steps} idPrefix={prefix} />
-      {showRecipe && <MixSection sheet={sheet} idPrefix={prefix} />}
       <BakeSection sheet={sheet} idPrefix={prefix} />
       <section className="orders" aria-label={day.title}>
         {/* Every order here bakes on this day (or has none yet, on the בהקדם card), so no
@@ -29,6 +28,8 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
           <OrderBlock key={o.id} order={o} showDate={false} showAsap={!sheet.unansweredOnly} />
         ))}
       </section>
+      {/* Last: the baker scrolls past every order before the mixing weights. */}
+      {showRecipe && <MixSection sheet={sheet} idPrefix={prefix} />}
     </section>
   );
 }

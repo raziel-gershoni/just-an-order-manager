@@ -149,6 +149,16 @@ body {
   color: var(--flag); border-top: 3px solid var(--flag);
   outline: 2px solid var(--flag); outline-offset: -8px; font-weight: 800;
 }
+/* Awaiting approval: the one count the bakers asked to notice. Amber (the screen's flame),
+   not red: a tinted ground, a solid amber top edge, a big count. Ink text keeps AA contrast
+   on the tint in both themes. No motion. */
+.awaiting {
+  margin: 0; padding: 10px 16px; display: flex; align-items: baseline; justify-content: center; gap: 10px;
+  background: color-mix(in srgb, var(--flame) 22%, var(--paper));
+  border-top: 5px solid var(--flame); color: var(--ink);
+  font-size: 19px; font-weight: 700; line-height: 1.25;
+}
+.awaiting strong { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Information, not an alarm: ink on paper like the freshness line, a little larger. */
 .attention {
   margin: 0; padding: 10px 16px 8px;

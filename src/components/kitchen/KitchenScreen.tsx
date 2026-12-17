@@ -141,18 +141,23 @@ export function KitchenScreen({
       <div className="dock">
         {/* Counts only: past days are not on the sheets, so an order left open on one would
             otherwise vanish, and approving happens in the app (or the Telegram nudge). */}
+        {data.awaitingApproval > 0 && (
+          <p className="awaiting" role="status">
+            {data.awaitingApproval === 1 ? (
+              <span>{t('notify.pending_one')}</span>
+            ) : (
+              <>
+                <strong>{data.awaitingApproval}</strong>
+                <span>{t('notify.pending_many')}</span>
+              </>
+            )}
+          </p>
+        )}
         {(data.overdue > 0 || data.awaitingApproval > 0) && (
           <p className="attention" role="status">
             {data.overdue > 0 && (
               <strong>
                 {data.overdue === 1 ? t('notify.overdue_one') : t('notify.overdue_many').replace('{n}', String(data.overdue))}
-              </strong>
-            )}{' '}
-            {data.awaitingApproval > 0 && (
-              <strong>
-                {data.awaitingApproval === 1
-                  ? t('notify.pending_one')
-                  : `${data.awaitingApproval} ${t('notify.pending_many')}`}
               </strong>
             )}{' '}
             <span>{t('notify.open_orders_tab')}</span>
