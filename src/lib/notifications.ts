@@ -88,12 +88,25 @@ async function sendEach(
   let sent = 0;
   let failed = 0;
   const delivered: SentMessage[] = [];
-  const send = (r: Recipient, suffix: (lang: Lang) => string) => {
+  const send = async (r: Recipient, suffix: (lang: Lang) => string) => {
     const message = build(r.language);
-    return getBot().api.sendMessage(r.chatId, message.text + suffix(r.language), {
+    const line = suffix(r.language);
+    // A text that plus the line would pass Telegram's cap goes as it is, and
+    // the line follows as a message of its own, so the owner's copy never fails.
+    const separate = message.text.length + line.length > TG_TEXT_MAX;
+    if (separate) console.warn(`[notify] text of ${message.text.length} chars plus the recipients line passes ${TG_TEXT_MAX}, line sent separately`);
+    const res = await getBot().api.sendMessage(r.chatId, separate ? message.text : message.text + line, {
       parse_mode: 'HTML',
       reply_markup: message.replyMarkup,
     });
+    if (separate) {
+      try {
+        await getBot().api.sendMessage(r.chatId, line.trim(), { parse_mode: 'HTML' });
+      } catch (err) {
+        console.error(`[notify] recipients line to chatId ${r.chatId} failed:`, err);
+      }
+    }
+    return res;
   };
   const collect = (batch: Recipient[], results: PromiseSettledResult<{ message_id: number }>[]) => {
     const reached: string[] = [];
@@ -948,6 +961,9 @@ async function sendForwardedFile(
   await api.sendDocument(chatId, input(), opts);
 }
 
+// Telegram's hard cap on one message. TG_TEXT_LIMIT (4000) is the budget the
+// splitting aims for, leaving room for what is added afterwards; this is what
+// the added line is checked against.
 const TG_TEXT_MAX = 4096;
 
 /**
