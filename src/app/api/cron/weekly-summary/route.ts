@@ -35,7 +35,7 @@ async function handler(request: Request) {
     return NextResponse.json({ ok: false, error: 'load-groups-failed' });
   }
 
-  const stats = { total: allGroups.length, sent: 0, failed: 0 };
+  const stats = { total: allGroups.length, sent: 0, partial: 0, failed: 0 };
 
   for (const group of allGroups) {
     try {
@@ -89,8 +89,10 @@ async function handler(request: Request) {
       });
       if (result.failed > 0) {
         console.warn(`[cron/weekly-summary] group ${group.id}: ${result.failed} send(s) failed`);
+        stats.partial++;
+      } else {
+        stats.sent++;
       }
-      stats.sent++;
     } catch (err) {
       stats.failed++;
       console.error(`[cron/weekly-summary] group ${group.id} failed:`, err);
