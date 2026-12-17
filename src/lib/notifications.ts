@@ -6,6 +6,7 @@ import { db } from '@/db';
 import { groupMembers, users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { t, type Lang } from './i18n';
+import { recipientsLine } from './recipients-line';
 import type { BakeLine, PrepLine } from './day-digest';
 import { sendWhatsAppTemplate } from './whatsapp';
 import { addDaysStr, daysAgoLabel, formatWeekdayShort } from './date-utils';
@@ -39,9 +40,14 @@ function shortName(name: string, max = 18): string {
 /** Shared with the bot and the cron digests — see src/lib/telegram-html.ts. */
 const esc = escapeHtml;
 
+export { recipientsLine };
+
 interface Recipient {
   chatId: string;
   language: 'en' | 'he';
+  /** users.name: shown on the owner's copy as who else got the message. */
+  name: string;
+  isOwner: boolean;
 }
 
 async function getRecipientsByRole(
@@ -52,6 +58,7 @@ async function getRecipientsByRole(
     .select({
       telegramId: users.telegramId,
       language: users.language,
+      name: users.name,
       role: groupMembers.role,
     })
     .from(groupMembers)
@@ -60,7 +67,7 @@ async function getRecipientsByRole(
 
   return members
     .filter((m) => targetRoles.includes(m.role) || m.role === 'owner')
-    .map((m) => ({ chatId: m.telegramId, language: m.language }));
+    .map((m) => ({ chatId: m.telegramId, language: m.language, name: m.name, isOwner: m.role === 'owner' }));
 }
 
 type SentMessage = { chatId: string; messageId: number; language: Lang };
@@ -78,33 +85,42 @@ async function sendEach(
     return { sent: 0, failed: 0, delivered: [] };
   }
 
-  const results = await Promise.allSettled(
-    recipients.map((r) => {
-      const message = build(r.language);
-      return getBot().api.sendMessage(r.chatId, message.text, {
-        parse_mode: 'HTML',
-        reply_markup: message.replyMarkup,
-      });
-    })
-  );
   let sent = 0;
   let failed = 0;
   const delivered: SentMessage[] = [];
-  results.forEach((res, i) => {
-    if (res.status === 'fulfilled') {
-      sent += 1;
-      delivered.push({ chatId: recipients[i].chatId, messageId: res.value.message_id, language: recipients[i].language });
-    } else {
-      failed += 1;
-      // These were silently dropped before: a blocked bot, a stale chatId, a
-      // 429 rate-limit, or a network error just vanished. Log so a missed
-      // notification leaves a trace.
-      console.error(
-        `[notify] Telegram send failed to chatId ${recipients[i].chatId}:`,
-        res.reason
-      );
-    }
-  });
+  const send = (r: Recipient, suffix: (lang: Lang) => string) => {
+    const message = build(r.language);
+    return getBot().api.sendMessage(r.chatId, message.text + suffix(r.language), {
+      parse_mode: 'HTML',
+      reply_markup: message.replyMarkup,
+    });
+  };
+  const collect = (batch: Recipient[], results: PromiseSettledResult<{ message_id: number }>[]) => {
+    const reached: string[] = [];
+    const missed: string[] = [];
+    results.forEach((res, i) => {
+      const r = batch[i];
+      if (res.status === 'fulfilled') {
+        sent += 1;
+        reached.push(r.name);
+        delivered.push({ chatId: r.chatId, messageId: res.value.message_id, language: r.language });
+      } else {
+        failed += 1;
+        missed.push(r.name);
+        // These were silently dropped before: a blocked bot, a stale chatId, a
+        // 429 rate-limit, or a network error just vanished. Log so a missed
+        // notification leaves a trace.
+        console.error(`[notify] Telegram send failed to chatId ${r.chatId}:`, res.reason);
+      }
+    });
+    return { reached, missed };
+  };
+
+  // The others first, then the owner's copy, which names who got it and who didn't.
+  const others = recipients.filter((r) => !r.isOwner);
+  const owners = recipients.filter((r) => r.isOwner);
+  const { reached, missed } = collect(others, await Promise.allSettled(others.map((r) => send(r, () => ''))));
+  collect(owners, await Promise.allSettled(owners.map((r) => send(r, (lang) => recipientsLine(reached, missed, lang)))));
   return { sent, failed, delivered };
 }
 
@@ -855,6 +871,8 @@ interface ForwardPlan {
   /** Caption of the file, when there is one to send. */
   fileCaption: string | null;
   keyboard?: InlineKeyboard;
+  /** The owner's who-got-it line when it did not fit the last text: sent last, on its own. */
+  tail?: string;
 }
 
 function planForward(msg: WhatsAppForward, target: WhatsAppForwardTarget): ForwardPlan {
@@ -930,6 +948,24 @@ async function sendForwardedFile(
   await api.sendDocument(chatId, input(), opts);
 }
 
+const TG_TEXT_MAX = 4096;
+
+/**
+ * The owner's plan with the who-got-it line ending its last text message, or,
+ * when that would pass Telegram's limit, as a message of its own after
+ * everything else.
+ */
+function withRecipientsLine(plan: ForwardPlan, line: string): ForwardPlan {
+  if (!line) return plan;
+  if (plan.parts.length > 0) {
+    const last = plan.parts[plan.parts.length - 1];
+    if (last.length + line.length <= TG_TEXT_MAX) return { ...plan, parts: [...plan.parts.slice(0, -1), last + line] };
+  } else if (plan.fileCaption !== null && plan.fileCaption.length + line.length <= TG_CAPTION_LIMIT) {
+    return { ...plan, fileCaption: plan.fileCaption + line };
+  }
+  return { ...plan, tail: line.trim() };
+}
+
 async function deliverForward(chatId: string, msg: WhatsAppForward, plan: ForwardPlan): Promise<void> {
   const api = getBot().api;
   let keyboard = plan.keyboard;
@@ -947,6 +983,7 @@ async function deliverForward(chatId: string, msg: WhatsAppForward, plan: Forwar
   if (msg.content.kind === 'location') {
     await api.sendLocation(chatId, msg.content.latitude, msg.content.longitude);
   }
+  if (plan.tail) await api.sendMessage(chatId, plan.tail, { parse_mode: 'HTML' });
 }
 
 /**
@@ -961,32 +998,47 @@ export async function notifyWhatsAppMessage(
   targets: WhatsAppForwardTarget[],
   msg: WhatsAppForward
 ): Promise<{ sent: number; failed: number }> {
-  const jobs: { chatId: string; plan: ForwardPlan }[] = [];
+  type Job = { chatId: string; name: string; plan: ForwardPlan; lang: Lang };
+  // Per group: the others first, the owner's copy after, naming who got it.
+  const groups: { others: Job[]; owners: Job[] }[] = [];
   for (const target of targets) {
     const recipients = await getRecipientsByRole(target.groupId, ['manager']);
     if (recipients.length === 0) {
       console.warn(`[wa-webhook] group ${target.groupId} has no owner or manager to forward to`);
     }
     const plan = planForward(msg, target);
-    for (const r of recipients) jobs.push({ chatId: r.chatId, plan });
+    const jobs = recipients.map((r) => ({ chatId: r.chatId, name: r.name, plan, lang: r.language, isOwner: r.isOwner }));
+    groups.push({ others: jobs.filter((j) => !j.isOwner), owners: jobs.filter((j) => j.isOwner) });
   }
 
+  const total = groups.reduce((n, g) => n + g.others.length + g.owners.length, 0);
   if (!outboundAllowed()) {
-    logSuppressed(`WhatsApp message forward to ${jobs.length} recipient(s)`);
+    logSuppressed(`WhatsApp message forward to ${total} recipient(s)`);
     return { sent: 0, failed: 0 };
   }
 
-  const results = await Promise.allSettled(jobs.map((j) => deliverForward(j.chatId, msg, j.plan)));
   let sent = 0;
   let failed = 0;
-  results.forEach((res, i) => {
-    if (res.status === 'fulfilled') {
-      sent += 1;
-    } else {
-      failed += 1;
-      console.error(`[wa-webhook] Telegram forward failed to chatId ${jobs[i].chatId}:`, describeSendError(res.reason));
-    }
-  });
+  const run = async (jobs: Job[], planOf: (j: Job) => ForwardPlan) => {
+    const results = await Promise.allSettled(jobs.map((j) => deliverForward(j.chatId, msg, planOf(j))));
+    const reached: string[] = [];
+    const missed: string[] = [];
+    results.forEach((res, i) => {
+      if (res.status === 'fulfilled') {
+        sent += 1;
+        reached.push(jobs[i].name);
+      } else {
+        failed += 1;
+        missed.push(jobs[i].name);
+        console.error(`[wa-webhook] Telegram forward failed to chatId ${jobs[i].chatId}:`, describeSendError(res.reason));
+      }
+    });
+    return { reached, missed };
+  };
+  const seen = await Promise.all(groups.map((g) => run(g.others, (j) => j.plan)));
+  await Promise.all(
+    groups.map((g, i) => run(g.owners, (j) => withRecipientsLine(j.plan, recipientsLine(seen[i].reached, seen[i].missed, j.lang))))
+  );
   if (sent === 0 && failed > 0) {
     throw new Error(`[wa-webhook] the forward reached none of ${failed} recipient(s)`);
   }

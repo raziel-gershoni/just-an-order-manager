@@ -1,12 +1,13 @@
 import { after } from 'next/server';
 import { GrammyError } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
-import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { orders, tgDeliveredMessages, tgOrderButtons } from '@/db/schema';
+import { groupMembers, orders, tgDeliveredMessages, tgOrderButtons, users } from '@/db/schema';
 import { getBot } from './bot';
 import { outboundAllowed, logSuppressed } from './outbound';
 import { t, type Lang } from './i18n';
+import { recipientsLine } from './recipients-line';
 import { escapeHtml } from './telegram-html';
 import { orderStaffSummary } from './order-staff-summary';
 import { orderPaymentState } from './order-totals';
@@ -459,6 +460,30 @@ type DeliveredRow = {
 };
 
 /**
+ * The owner's copy keeps its who-got-it line when redrawn: the other copies
+ * recorded for the order (they reached someone), by name. Empty for any other
+ * chat. The stored content stays the line-free drawing, so the comparison that
+ * skips an unchanged redraw is the same for every copy.
+ */
+async function ownerLine(chatId: string, orderId: number, lang: Lang): Promise<string> {
+  const [owner] = await db
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(groupMembers, eq(groupMembers.userId, users.id))
+    .innerJoin(orders, eq(orders.groupId, groupMembers.groupId))
+    .where(and(eq(users.telegramId, chatId), eq(groupMembers.role, 'owner'), eq(orders.id, orderId)))
+    .limit(1);
+  if (!owner) return '';
+  const others = await db
+    .selectDistinct({ id: users.id, name: users.name })
+    .from(tgDeliveredMessages)
+    .innerJoin(users, eq(users.telegramId, tgDeliveredMessages.chatId))
+    .where(and(eq(tgDeliveredMessages.orderId, orderId), ne(tgDeliveredMessages.chatId, chatId)))
+    .orderBy(asc(users.id));
+  return recipientsLine(others.map((o) => o.name), [], lang);
+}
+
+/**
  * One copy of a delivered message: redraw it if the order now reads otherwise.
  * Never throws.
  */
@@ -472,10 +497,11 @@ async function updateDeliveredMessage(
     if (!message) return;
     const content = deliveredContent(message);
     if (content === row.content) return;
+    const text = message.text + (await ownerLine(chatId, orderId, row.language));
     try {
       // No reply_markup takes the keyboard off.
       await withRetry({ chatId, messageId }, () =>
-        getBot().api.editMessageText(chatId, messageId, message.text, {
+        getBot().api.editMessageText(chatId, messageId, text, {
           parse_mode: 'HTML',
           ...(message.keyboard.length ? { reply_markup: { inline_keyboard: message.keyboard } } : {}),
         })

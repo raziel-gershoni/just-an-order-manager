@@ -610,6 +610,8 @@ const translations: Record<string, string> = {
   'notify.approve': 'אשר',
   'notify.mark_paid': 'שולם',
   'notify.and_more': 'ועוד',
+  'notify.sent_also': 'נשלח גם אל: {names}',
+  'notify.not_reached': 'לא הגיע אל: {names}',
   'notify.reminders_stalled': 'תזכורות אוטומטיות לא נשלחות',
   'notify.reminders_stalled_hint': 'הזמנה קבועה עברה את מועד המסירה בלי שנשלחה תזכורת. כנראה שהתזמון (QStash) לא רץ.',
   'notify.reminders_stalled_delivery': 'הזמנה קבועה עברה את מועד המסירה בלי שנשלחה תזכורת. התזמון רץ אבל כל השליחות נכשלו — בדקו את חיבור ה־WhatsApp ואת התבניות.',
