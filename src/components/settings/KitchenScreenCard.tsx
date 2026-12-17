@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check, Eye } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useToast } from '@/hooks/useToast';
 import { useT } from '@/hooks/useLang';
@@ -17,6 +18,7 @@ export function KitchenScreenCard({ groupId, initialShowRecipe }: { groupId: num
   const { apiFetch } = useApi();
   const toast = useToast();
   const t = useT();
+  const router = useRouter();
   const [pairing, setPairing] = useState<{ url: string; expiresAt: string } | null>(null);
   const [busy, setBusy] = useState<'connect' | 'disconnect' | null>(null);
   const [copied, setCopied] = useState(false);
@@ -94,8 +96,12 @@ export function KitchenScreenCard({ groupId, initialShowRecipe }: { groupId: num
         <p className="text-xs text-muted-foreground mb-4">{t('kitchen.show_recipe_hint')}</p>
         <ShabbatModeSettings groupId={groupId} />
         <p className="text-sm text-muted-foreground mb-3">{t('kitchen.settings_hint')}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={connect} disabled={busy !== null}>{t('kitchen.connect')}</Button>
+          <Button size="sm" variant="outline" onClick={() => router.push('/miniapp/settings/kitchen')}>
+            <Eye className="h-4 w-4" />
+            {t('kitchen.preview')}
+          </Button>
           <Button size="sm" variant="ghost" onClick={disconnect} disabled={busy !== null}>{t('kitchen.disconnect')}</Button>
         </div>
         {pairing && (

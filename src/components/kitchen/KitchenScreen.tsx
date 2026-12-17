@@ -8,16 +8,17 @@ import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { t } from '@/lib/i18n';
 import { nextChangeIn, shabbatViewAt } from '@/lib/shabbat-view';
 // Type-only: the client bundle must never pull in kitchen-sheet (it reaches the database).
-import type { KitchenData } from '@/lib/kitchen-sheet';
+import type { KitchenData, KitchenState } from '@/lib/kitchen-sheet';
 
 const POLL_MS = 30_000;
 const clock = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jerusalem' });
 
-interface StateReply {
-  stamp: string;
-  epoch: string;
-  /** Only present when the saved copy differs from the stamp the screen sent. */
-  data?: KitchenData;
+/** A paired screen's check, by its cookie. Null once the screen was disconnected from the app. */
+async function screenCheck(have: string): Promise<KitchenState | null> {
+  const res = await fetch(`/api/kitchen/state?have=${encodeURIComponent(have)}`, { cache: 'no-store' });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  return (await res.json()) as KitchenState;
 }
 
 /**
@@ -30,8 +31,26 @@ interface StateReply {
  * it sends the stamp it holds. The server answers with a bare stamp when
  * nothing changed and with the new data when something did. The held stamp
  * moves only with data that arrived, so a lost reply is asked for again.
+ *
+ * `preview` is the app's view of it (/miniapp/settings/kitchen): the checks go
+ * through that function, behind the app's login, and the phone it runs on is
+ * not a kitchen screen, so it is never kept awake, never shown as
+ * disconnected, and not reloaded for a new deploy (the app isn't either).
+ * Pass a stable function: a new one restarts the 30 s timer.
  */
-export function KitchenScreen({ data: initial, stamp, epoch, renderedAt }: { data: KitchenData; stamp: string; epoch: string; renderedAt: string }) {
+export function KitchenScreen({
+  data: initial,
+  stamp,
+  epoch,
+  renderedAt,
+  preview,
+}: {
+  data: KitchenData;
+  stamp: string;
+  epoch: string;
+  renderedAt: string;
+  preview?: (have: string) => Promise<KitchenState>;
+}) {
   const [data, setData] = useState(initial);
   // The server's render time, so the server render and hydration print the same minute.
   const [lastOk, setLastOk] = useState(() => new Date(renderedAt));
@@ -42,7 +61,7 @@ export function KitchenScreen({ data: initial, stamp, epoch, renderedAt }: { dat
   const [now, setNow] = useState(() => Date.parse(renderedAt));
 
   // A disconnected screen has nothing left to show, so it may sleep again.
-  useKeepAwake(!disconnected);
+  useKeepAwake(!preview && !disconnected);
 
   // The same element while the data is the same, so the clock below (a re-render
   // at least once a minute while the Shabbat mode is on) never re-renders the sheets.
@@ -71,16 +90,14 @@ export function KitchenScreen({ data: initial, stamp, epoch, renderedAt }: { dat
       if (stopped || inFlight) return;
       inFlight = true;
       try {
-        const res = await fetch(`/api/kitchen/state?have=${encodeURIComponent(stampRef.current)}`, { cache: 'no-store' });
-        if (res.status === 401) {
+        const reply = await (preview ?? screenCheck)(stampRef.current);
+        if (reply === null) {
           // Disconnected from the app: show the notice and stop asking.
           stop();
           setDisconnected(true);
           return;
         }
-        if (!res.ok) throw new Error(`status ${res.status}`);
-        const reply = (await res.json()) as StateReply;
-        if (reply.epoch !== epoch) {
+        if (!preview && reply.epoch !== epoch) {
           // A new deploy: this page's code is out of date. We just got an answer, so we are online.
           console.warn('[kitchen] a new version is live; reloading');
           window.location.reload();
@@ -112,7 +129,7 @@ export function KitchenScreen({ data: initial, stamp, epoch, renderedAt }: { dat
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', check);
     return stop;
-  }, [epoch]);
+  }, [epoch, preview]);
 
   if (disconnected) return <KitchenNotice title="kitchen.disconnected_title" />;
   const shabbat = data.shabbat ? shabbatViewAt(data.shabbat.blocks, now) : null;

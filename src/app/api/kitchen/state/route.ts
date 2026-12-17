@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { KITCHEN_COOKIE, cacheEpoch, screenCookie, signScreenToken, verifyScreenToken } from '@/lib/kitchen-screen';
-import { getKitchenData, kitchenStamp } from '@/lib/kitchen-sheet';
+import { KITCHEN_COOKIE, screenCookie, signScreenToken, verifyScreenToken } from '@/lib/kitchen-screen';
+import { getKitchenData, kitchenState } from '@/lib/kitchen-sheet';
 
 export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -21,10 +21,7 @@ export async function GET(request: NextRequest) {
     }
     groupId = screen.groupId;
     const data = await getKitchenData(screen.groupId);
-    const stamp = kitchenStamp(data);
-    const epoch = cacheEpoch();
-    const have = request.nextUrl.searchParams.get('have');
-    const res = NextResponse.json(stamp === have ? { stamp, epoch } : { stamp, epoch, data }, { headers: NO_STORE });
+    const res = NextResponse.json(kitchenState(data, request.nextUrl.searchParams.get('have')), { headers: NO_STORE });
     res.cookies.set(screenCookie(signScreenToken(screen.groupId, screen.version)));
     return res;
   } catch (err) {

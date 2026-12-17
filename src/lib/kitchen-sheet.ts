@@ -132,3 +132,22 @@ export function getKitchenData(groupId: number, now: Date = new Date()): Promise
 export function kitchenStamp(data: KitchenData): string {
   return `${data.today}|${data.builtAt}`;
 }
+
+/** The answer to a screen's check. `data` is there only when the copy differs from the one it holds. */
+export interface KitchenState {
+  stamp: string;
+  epoch: string;
+  data?: KitchenData;
+}
+
+/**
+ * The answer to a check from a screen holding the copy stamped `have`: the
+ * bare stamp when nothing changed, the data with it when something did. Shared
+ * by the paired screens' check (/api/kitchen/state) and the app's preview
+ * (/api/groups/[id]/kitchen), so the two can't answer differently.
+ */
+export function kitchenState(data: KitchenData, have: string | null): KitchenState {
+  const stamp = kitchenStamp(data);
+  const epoch = cacheEpoch();
+  return stamp === have ? { stamp, epoch } : { stamp, epoch, data };
+}
