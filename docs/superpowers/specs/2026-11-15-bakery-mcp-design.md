@@ -30,7 +30,7 @@ All reads are scoped to the bakery the key belongs to. Each one reuses the app's
 | `get_loaf_costs` | Per bread and size: ingredient cost per loaf, cost per kg, the selling price that applies, the margin (price − cost, and % of price), and the ingredients missing a price (cost then marked incomplete, never treated as 0). | `scaleRecipe` and `costScaledRecipe` from `src/lib/cost.ts` with `loadPriceBook`, the same maths as the loaf cost calculator. |
 | `get_sales` | For a year (default: this one, Israel calendar): units sold per bread and size per month, and per-month order count, units and ₪ billed. | `buildIncomeReport(groupId, year)`, its `breads` and `months`. |
 
-- **Not exposed, owner's call:** customers (names, phones, addresses, debts), individual orders, payments per person, and the kitchen's "what to bake" counts (the owner: already on the screen, excessive in the MCP).
+- **Not exposed, owner's call:** customers (names, phones, addresses, debts), individual orders, payments per person, and the kitchen's "what to bake" counts (the owner: already on the screen, excessive in the MCP). Since 2026-12-18 individual orders with customer names are readable (`get_orders`, addendum below); phones, addresses and bake counts stay out.
 - **Sales are units, not ₪ per bread (my call).** Bulk deals, mixed packs and order-total overrides make ₪ per bread only approximate. The income report has units per bread and ₪ per month, so that's what Claude gets.
 
 ## What Claude can propose (tools)
@@ -140,7 +140,7 @@ It's the audit trail the owner asked for: what changed, when, and who approved i
 
 ## Non-goals
 
-- No customers, orders, payments or kitchen counts through the MCP.
+- No customers, orders, payments or kitchen counts through the MCP. (2026-12-18: orders opened for reading, see the addendum.)
 - No creating, renaming or deleting breads, sizes or additions.
 - No approving inside the MCP, and no approving by anyone but the owner.
 - No "list pending proposals" tool or screen (my call). The family bot always fetches a proposal by its id.
@@ -292,3 +292,54 @@ The owner asked for the bot to manage breads: create a new one, rename one, and 
   - The shared writes purge the public site themselves.
   - The routes keep their own membership and role checks. A `PATCH` that carries both `name` and `isActive` makes two writes, as the size route does.
   - Nothing else stores a bread's name: orders, recipes and the public site all go through its id. The kitchen screen's copy is marked stale by the write hook as for any write.
+
+## Addendum 2026-12-18: reading orders
+
+The owner asked for "more access to orders", for example "a list of customer names from today", and approved this in chat ("good"). It opens individual orders with customer names, which the first version kept out. Phones and addresses stay out. The bot still cannot create or change an order.
+
+- **New read tool `get_orders`.** Input, one way at a time:
+  - `day`: `today`, `tomorrow`, `yesterday` or a date `YYYY-MM-DD`. Returns the orders baked that day.
+  - `from` and `to` (`YYYY-MM-DD`, both included, at most 31 days). Returns the orders baked on those days.
+  - `open: true`. Returns every order not delivered or cancelled, including the בהקדם orders nobody has given a mixing day yet.
+  - With nothing passed, it returns today.
+  - Dates are the bakery's calendar days (Israel time, `todayStr` / `addDaysStr`).
+- **Refused** with an English error to Claude (`ToolInputError`):
+  - two ways mixed (for example `day` with `from`);
+  - `from` without `to`, or the reverse;
+  - a date that isn't a real `YYYY-MM-DD`. There is no silent fallback to today, unlike the print sheet's URL;
+  - `to` before `from`;
+  - a range over 31 days;
+  - `open: false`.
+- **Which orders: exactly the print sheet's.**
+  - A day is `buildPrintSheet(groupId, day)`: the orders whose baking day it is, with answered בהקדם orders on their baking day. Delivered orders are kept; cancelled ones are left out.
+  - A range is the same sheet for each baking day in it that has orders. Those days are found the way the kitchen screen finds its days.
+  - Open is `buildPrintSheet(groupId, null)`.
+  - Order: days ascending; within a day or the open list, the sheet's own order.
+- **Each order:**
+  - `id`;
+  - `customer`: the customer's name;
+  - `bakeDay`: null for an unanswered בהקדם order;
+  - `deliveryDate`: null for a בהקדם order;
+  - `asap`: a בהקדם order;
+  - `delivery`: true for delivery, false for pickup;
+  - `status`: `pending` (waiting for approval), `confirmed`, `baking`, `ready` or `delivered`;
+  - `recurring`: a weekly order;
+  - `paid`;
+  - `total`;
+  - `owed`: what is still to collect. It is `"0.00"` when paid; otherwise the total less anything paid in advance, the figure the sheet prints;
+  - `notes`: the order's own note, or null;
+  - `items`: `{ item, qty }`, the item worded as the staff see it (bread, size, additions; `formatStaffItemLabel`).
+  - Money is a string such as `"64.00"`.
+- **Response:** `{ from, to, orders }`. `from` and `to` are the days covered, both null for `open`.
+- **Left out:**
+  - phones, addresses, delivery notes and customer notes;
+  - payments beyond the order's own `paid` and `owed`;
+  - the per-bread bake counts and mixing weights. The owner declined bake counts in November, and Claude can add up the lines itself;
+  - any change to an order.
+- **Privacy:** the tool picks each field from the sheet's order by name and never copies the order whole. A field the print sheet has (phone, address) or gains later can't reach Claude unasked. Logs stay the existing `[mcp]` line (tool, time, ok/err), with no names.
+- **One source:** `buildPrintSheet` gains `isRecurring` on each order (the printed sheet doesn't show it). The distinct baking-days query moves out of `loadKitchenData` into `bakingDays(groupId, from, to | null)` in `src/lib/print-sheet.ts`. The kitchen screen calls it from today with no end; `get_orders` calls it for a range.
+- **My calls:**
+  - the 31-day cap;
+  - no customer filter, since Claude can pick names out of the list;
+  - no paging;
+  - a range builds the full sheet per day, mixing weights included, and the tool drops what it doesn't return. It costs a few extra reads per day and keeps one loader.
