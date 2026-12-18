@@ -409,13 +409,24 @@ export interface OrderView {
 }
 
 const MAX_ORDER_RANGE_DAYS = 31;
+// A range loads its days a few at a time: each day's sheet is several reads plus
+// one per order for its total, so all 31 at once could start hundreds of queries.
+const DAYS_AT_ONCE = 4;
 
-/** A real calendar date in YYYY-MM-DD, else a refusal (never a quiet fallback to today). */
-function realDate(value: string, what: string): string {
+/**
+ * A real calendar date in YYYY-MM-DD, else a refusal (never a quiet fallback to
+ * today). Only `day` takes the today/tomorrow/yesterday words, so the refusal
+ * offers them only there.
+ */
+function realDate(value: string, what: 'day' | 'from' | 'to'): string {
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const parsed = ok ? parseISO(value) : null;
   if (!parsed || Number.isNaN(parsed.getTime()) || format(parsed, 'yyyy-MM-dd') !== value) {
-    throw new ToolInputError(`${what} must be today, tomorrow, yesterday or a real date as YYYY-MM-DD, got "${value}".`);
+    throw new ToolInputError(
+      what === 'day'
+        ? `day must be today, tomorrow, yesterday or a real date as YYYY-MM-DD, got "${value}".`
+        : `${what} must be a real date as YYYY-MM-DD (today, tomorrow and yesterday work only with day), got "${value}".`
+    );
   }
   return value;
 }
@@ -476,9 +487,10 @@ export async function getOrders(
   }
 
   const out: OrderView[] = [];
-  for (const date of days) {
-    const sheet = await buildPrintSheet(groupId, date);
-    for (const o of sheet.orders) out.push(orderView(o));
+  for (let i = 0; i < days.length; i += DAYS_AT_ONCE) {
+    // Promise.all keeps the days in order.
+    const sheets = await Promise.all(days.slice(i, i + DAYS_AT_ONCE).map((date) => buildPrintSheet(groupId, date)));
+    for (const sheet of sheets) for (const o of sheet.orders) out.push(orderView(o));
   }
   return { from: first, to: last, orders: out };
 }

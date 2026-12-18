@@ -165,7 +165,7 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
           'status: pending = waiting for approval, then confirmed, baking, ready, delivered. delivery true is a delivery, false a pickup. ' +
           'paid and owed: owed is what is still to collect ("0.00" when paid, else the total less any payment made in advance). ' +
           'items are in the staff\'s Hebrew wording (bread, size, additions) with qty. Phones and addresses are not available. ' +
-          'Returns { from, to, orders } (from and to are null for open), days ascending. ' + MONEY,
+          'Returns { from, to, orders } (from and to are null for open). A day or a range is in baking-day order; open lists the בהקדם orders with no day yet first, then by baking day. ' + MONEY,
         z.object({
           day: z.string().optional(),
           from: z.string().optional(),
