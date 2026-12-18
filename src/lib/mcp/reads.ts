@@ -10,7 +10,9 @@ import {
   breadTypes,
   groups,
 } from '@/db/schema';
-import { israelToday } from '@/lib/date-utils';
+import { addDaysStr, israelToday, todayStr } from '@/lib/date-utils';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { bakingDays, buildPrintSheet, type PrintOrder } from '@/lib/print-sheet';
 import {
   loadBreadsForCosting,
   loadHydrationSplits,
@@ -385,4 +387,98 @@ export async function getSales(groupId: number, year?: number) {
       billed: money(m.billed / 100),
     })),
   };
+}
+
+// ---- get_orders ----
+
+export interface OrderView {
+  id: number;
+  customer: string;
+  bakeDay: string | null;
+  deliveryDate: string | null;
+  asap: boolean;
+  delivery: boolean;
+  status: string;
+  recurring: boolean;
+  paid: boolean;
+  total: string;
+  /** What is still to collect: "0.00" when paid, else the total less anything paid in advance. */
+  owed: string;
+  notes: string | null;
+  items: { item: string; qty: number }[];
+}
+
+const MAX_ORDER_RANGE_DAYS = 31;
+
+/** A real calendar date in YYYY-MM-DD, else a refusal (never a quiet fallback to today). */
+function realDate(value: string, what: string): string {
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const parsed = ok ? parseISO(value) : null;
+  if (!parsed || Number.isNaN(parsed.getTime()) || format(parsed, 'yyyy-MM-dd') !== value) {
+    throw new ToolInputError(`${what} must be today, tomorrow, yesterday or a real date as YYYY-MM-DD, got "${value}".`);
+  }
+  return value;
+}
+
+// Copies each field by name, never the whole sheet order, so a field the print
+// sheet has or gains later (phone, address) cannot reach Claude unasked.
+function orderView(o: PrintOrder): OrderView {
+  return {
+    id: o.id,
+    customer: o.customerName,
+    bakeDay: o.bakeDay,
+    deliveryDate: o.deliveryDate,
+    asap: o.isAsap,
+    delivery: o.isDelivery,
+    status: o.status,
+    recurring: o.isRecurring,
+    paid: o.paid,
+    total: money(o.total),
+    owed: money(o.paid ? 0 : o.due),
+    notes: o.notes,
+    items: o.items.map((l) => ({ item: l.label, qty: l.qty })),
+  };
+}
+
+export async function getOrders(
+  groupId: number,
+  args: { day?: string; from?: string; to?: string; open?: boolean }
+): Promise<{ from: string | null; to: string | null; orders: OrderView[] }> {
+  const { day, from, to, open } = args;
+  const ways = [day !== undefined, from !== undefined || to !== undefined, open !== undefined].filter(Boolean).length;
+  if (ways > 1) throw new ToolInputError('Use one way at a time: day, or from with to, or open: true.');
+  if (open !== undefined && open !== true) throw new ToolInputError('open can only be true. Leave it out to read a day.');
+  if ((from === undefined) !== (to === undefined)) throw new ToolInputError('from and to go together: pass both.');
+
+  if (open) {
+    const sheet = await buildPrintSheet(groupId, null);
+    return { from: null, to: null, orders: sheet.orders.map(orderView) };
+  }
+
+  let first: string;
+  let last: string;
+  let days: string[];
+  if (from !== undefined && to !== undefined) {
+    first = realDate(from, 'from');
+    last = realDate(to, 'to');
+    const span = differenceInCalendarDays(parseISO(last), parseISO(first));
+    if (span < 0) throw new ToolInputError('to is before from.');
+    if (span + 1 > MAX_ORDER_RANGE_DAYS) throw new ToolInputError(`The range is at most ${MAX_ORDER_RANGE_DAYS} days.`);
+    days = await bakingDays(groupId, first, last);
+  } else {
+    const d = day ?? 'today';
+    first = last =
+      d === 'today' ? todayStr()
+      : d === 'tomorrow' ? addDaysStr(todayStr(), 1)
+      : d === 'yesterday' ? addDaysStr(todayStr(), -1)
+      : realDate(d, 'day');
+    days = [first];
+  }
+
+  const out: OrderView[] = [];
+  for (const date of days) {
+    const sheet = await buildPrintSheet(groupId, date);
+    for (const o of sheet.orders) out.push(orderView(o));
+  }
+  return { from: first, to: last, orders: out };
 }

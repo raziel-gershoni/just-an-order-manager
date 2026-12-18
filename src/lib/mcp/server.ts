@@ -23,13 +23,14 @@ import {
   ToolInputError,
   getIngredientPrices,
   getLoafCosts,
+  getOrders,
   getRecipes,
   getSales,
   listBreads,
 } from './reads';
 
 /**
- * The bakery MCP server: five read tools and fourteen propose tools, bound to one
+ * The bakery MCP server: six read tools and fourteen propose tools, bound to one
  * bakery. A propose tool stores a pending proposal and changes nothing; only the
  * owner's approval on the chat's card applies it (see the decision route), and
  * there is deliberately no tool that approves or rejects.
@@ -152,6 +153,26 @@ export function mcpHandlerForGroup(groupId: number): (req: Request) => Promise<R
           '(Israel calendar). year defaults to the current one.',
         z.object({ year: z.number().int().optional() }),
         (args: { year?: number }) => getSales(groupId, args.year)
+      );
+      read(
+        'get_orders',
+        'Get orders',
+        'Orders with the customer\'s name, lines, status and payment, one way at a time: day ("today", "tomorrow", "yesterday" or YYYY-MM-DD) ' +
+          'for the orders baked that day; from and to (YYYY-MM-DD, both included, at most 31 days) for the orders baked on those days; ' +
+          'or open: true for every order not yet delivered or cancelled. With nothing passed it returns today. ' +
+          'A day means the baking day (a בהקדם order is on its baking day once the bakers have answered); delivered orders are kept, cancelled ones are left out. ' +
+          'open also includes בהקדם orders nobody has given a mixing day yet (bakeDay null). Dates are Israel calendar days. ' +
+          'status: pending = waiting for approval, then confirmed, baking, ready, delivered. delivery true is a delivery, false a pickup. ' +
+          'paid and owed: owed is what is still to collect ("0.00" when paid, else the total less any payment made in advance). ' +
+          'items are in the staff\'s Hebrew wording (bread, size, additions) with qty. Phones and addresses are not available. ' +
+          'Returns { from, to, orders } (from and to are null for open), days ascending. ' + MONEY,
+        z.object({
+          day: z.string().optional(),
+          from: z.string().optional(),
+          to: z.string().optional(),
+          open: z.boolean().optional(),
+        }),
+        (args: { day?: string; from?: string; to?: string; open?: boolean }) => getOrders(groupId, args)
       );
 
       propose(
