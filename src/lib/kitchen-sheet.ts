@@ -1,12 +1,12 @@
 import { unstable_cache } from 'next/cache';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { db } from '@/db';
 import { orders } from '@/db/schema';
-import { buildPrintSheet, headingFor, type PrintSheet } from './print-sheet';
+import { bakingDays, buildPrintSheet, headingFor, type PrintSheet } from './print-sheet';
 import { t } from './i18n';
 import { addDaysStr, israelTodayStr } from './date-utils';
-import { bakeDay, bakeDayText, getKitchenShowRecipe } from './asap';
+import { getKitchenShowRecipe } from './asap';
 import { awaitingApproval, overdue } from './order-attention';
 import { DATA_TAG } from './cache-tags';
 import { cacheEpoch, SAFETY_REVALIDATE_SECONDS } from './kitchen-screen';
@@ -86,13 +86,7 @@ async function countAttention(groupId: number, today: string): Promise<{ overdue
 export async function loadKitchenData(groupId: number, today: string): Promise<KitchenData> {
   const showRecipe = await getKitchenShowRecipe(groupId);
   const shabbatTimes = await readShabbatTimes(groupId);
-  // Ordered by the text form: a DISTINCT query may only sort by what it selects.
-  const baking = await db
-    .selectDistinct({ date: bakeDayText })
-    .from(orders)
-    .where(and(eq(orders.groupId, groupId), sql`${bakeDay} >= ${today}::date`, ne(orders.status, 'cancelled')))
-    .orderBy(bakeDayText);
-  const dates = baking.map((r) => r.date).filter((d): d is string => !!d);
+  const dates = await bakingDays(groupId, today, null);
   const tomorrow = addDaysStr(today, 1);
 
   const [attention, asapSheet, ...sheets] = await Promise.all([

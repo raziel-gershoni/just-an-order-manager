@@ -50,6 +50,8 @@ export interface PrintOrder {
   /** A בהקדם order (answered or not), so its sheet shows the badge. */
   isAsap: boolean;
   isDelivery: boolean;
+  /** A weekly (recurring) order. */
+  isRecurring: boolean;
   address: string | null;
   notes: string | null;
   status: string;
@@ -140,6 +142,29 @@ export function headingFor(date: string | null): string {
   return isValid(d) ? format(d, 'EEEE d בMMMM', { locale: he }) : date;
 }
 
+/**
+ * The days that have orders to bake: the distinct baking days of the bakery's
+ * non-cancelled orders from `from` on, up to `to` (both included) when given.
+ * Ascending yyyy-MM-dd; an order with no baking day (unanswered בהקדם) has none.
+ * The kitchen screen and the MCP orders read both find their days here.
+ */
+export async function bakingDays(groupId: number, from: string, to: string | null): Promise<string[]> {
+  // Ordered by the text form: a DISTINCT query may only sort by what it selects.
+  const rows = await db
+    .selectDistinct({ date: bakeDayText })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.groupId, groupId),
+        sql`${bakeDay} >= ${from}::date`,
+        ...(to ? [sql`${bakeDay} <= ${to}::date`] : []),
+        ne(orders.status, 'cancelled')
+      )
+    )
+    .orderBy(bakeDayText);
+  return rows.map((r) => r.date).filter((d): d is string => !!d);
+}
+
 export async function buildPrintSheet(
   groupId: number,
   date: string | null,
@@ -163,6 +188,7 @@ export async function buildPrintSheet(
       bakeDay: bakeDayText,
       isAsap: sql<boolean>`${orders.deliveryType} = 'asap'`,
       isDelivery: orders.isDelivery,
+      isRecurring: orders.isRecurring,
       notes: orders.notes,
       status: orders.status,
       paid: orders.paid,
@@ -275,6 +301,7 @@ export async function buildPrintSheet(
     bakeDay: r.bakeDay,
     isAsap: r.isAsap,
     isDelivery: r.isDelivery,
+    isRecurring: r.isRecurring,
     address: r.isDelivery ? [r.address, r.city].filter(Boolean).join(', ') || null : r.city,
     notes: r.notes,
     status: r.status,
