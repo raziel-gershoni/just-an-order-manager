@@ -271,14 +271,12 @@ const translations: Record<string, string> = {
 
   // Reminders
   'reminders.title': 'תזכורות',
-  'reminders.subtitle': 'הודעות תזכורת ללקוחות בוואטסאפ',
   'reminders.occasion.week_start': 'תחילת שבוע',
   'reminders.occasion.shabbat': 'שבת',
   'reminders.occasion.recurring': 'הזמנה קבועה',
   'reminders.recurring_title': 'תזכורת אוטומטית להזמנה קבועה',
   'reminders.recurring_desc': 'נשלח אוטומטית ללקוחות עם הזמנה קבועה — ראשון ורביעי בבוקר',
-  'reminders.tab_log': 'יומן שליחות',
-  'reminders.recurring_toggle_failed': 'שמירת ההגדרה נכשלה',
+  'reminders.log': 'יומן שליחות',
   'reminders.log_empty': 'אין עדיין שליחות',
   'reminders.filter_all': 'הכל',
   'reminders.status_sent': 'נשלח',

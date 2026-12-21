@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils';
 
 const tabs = [
   { href: '/miniapp/settings/catalog', label: 'קטלוג' },
-  { href: '/miniapp/settings/reminders', label: 'תזכורות' },
   { href: '/miniapp/settings/site', label: 'האתר' },
   // Every customer's balance and the bakery's turnover. The other tabs show a
   // baker a reduced page; this one would have nothing to show, so it's hidden.

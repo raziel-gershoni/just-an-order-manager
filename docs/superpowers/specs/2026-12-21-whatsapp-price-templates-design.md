@@ -44,11 +44,12 @@ words of fixed text for three variables. `order_cancelled` is unchanged.
 - Template names live in one place in code. The `WHATSAPP_TEMPLATE_NAME` env
   fallback goes.
 
-## The תזכורות screen
+## Reminders in settings
 The owner doesn't use the reminder-template settings: the template lists and
-editor are removed, with their API routes. The screen keeps the on/off switch
-for the automatic reminder (builder's call: it is the only way to stop it) and
-the send log. Recurring sends no longer belong to a template row, so
+editor are removed, with their API routes. The separate תזכורות tab goes too
+(owner): the on/off switch for the automatic reminder moves to a card on the
+settings screen (owners and managers), with a button that opens the send log
+full screen over it. Recurring sends no longer belong to a template row, so
 `reminder_sends.template_id` becomes nullable; recurring rows written from now
 on leave it empty. The parked manual send keeps its own template rows in the
 database untouched; reviving it would need a way to choose templates again.

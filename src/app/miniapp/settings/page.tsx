@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { LoadError } from '@/components/ui/LoadError';
 import { KitchenScreenCard } from '@/components/settings/KitchenScreenCard';
 import { McpKeyCard } from '@/components/settings/McpKeyCard';
+import { RecurringRemindersCard } from '@/components/settings/RecurringRemindersCard';
 
 interface Member { id: number; userId: number; name: string; role: string }
 interface Invite { id: number; inviteCode: string; role: string; status: string }
@@ -53,6 +54,8 @@ export default function SettingsPage() {
 
   // The kitchen screen's recipe switch: null until the group has loaded.
   const [kitchenShowRecipe, setKitchenShowRecipe] = useState<boolean | null>(null);
+  // The automatic weekly-order reminder switch: null until the group has loaded.
+  const [recurringReminders, setRecurringReminders] = useState<boolean | null>(null);
   const [mcpKeyCreatedAt, setMcpKeyCreatedAt] = useState<string | null>(null);
 
   const [inviteRole, setInviteRole] = useState<'manager' | 'baker' | 'driver'>('baker');
@@ -75,6 +78,7 @@ export default function SettingsPage() {
           deliveryFreeOver: string | null;
           deliveryCities: string[] | null;
           kitchenShowRecipe: boolean;
+          recurringRemindersEnabled: boolean;
           mcpKeyCreatedAt: string | null;
         };
         role: string;
@@ -93,6 +97,7 @@ export default function SettingsPage() {
         setDelivFreeOver(g.group.deliveryFreeOver ?? '');
         setDelivCities(g.group.deliveryCities ?? []);
         setKitchenShowRecipe(g.group.kitchenShowRecipe ?? true);
+        setRecurringReminders(g.group.recurringRemindersEnabled ?? false);
         setMcpKeyCreatedAt(g.group.mcpKeyCreatedAt ?? null);
         setMembers(m.members);
         setInvites(i.invites);
@@ -400,6 +405,8 @@ export default function SettingsPage() {
           ))}
         </Card>
       </section>
+
+      {canManage && activeGroupId && <RecurringRemindersCard groupId={activeGroupId} initialEnabled={recurringReminders} />}
 
       {canManage && activeGroupId && <KitchenScreenCard groupId={activeGroupId} initialShowRecipe={kitchenShowRecipe} />}
 

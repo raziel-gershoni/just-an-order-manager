@@ -10,8 +10,8 @@
  *
  *   · the automatic twice-weekly recurring-order reminders and their cron —
  *     these are in active use
- *   · the תזכורות tab, which is where that automation is switched on and off
- *     and where its send log lives
+ *   · the reminders card on the settings screen, which is where that
+ *     automation is switched on and off and where its send log opens
  *   · the per-customer opt-out, which is how a customer is excluded from the
  *     automatic sends, and the "last reminded" line that reports them
  *   · the transactional WhatsApp sends (src/lib/customer-whatsapp.ts) and the
