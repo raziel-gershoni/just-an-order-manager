@@ -714,9 +714,9 @@ export const reminderSends = pgTable('reminder_sends', {
   phoneId: integer('phone_id')
     .notNull()
     .references(() => customerPhones.id),
-  templateId: integer('template_id')
-    .notNull()
-    .references(() => reminderTemplates.id),
+  // The manual send's template row. Null for the automatic recurring reminder,
+  // whose template is fixed in code (src/lib/customer-whatsapp.ts).
+  templateId: integer('template_id').references(() => reminderTemplates.id),
   occasion: reminderOccasionEnum('occasion').notNull(),
   status: reminderSendStatusEnum('status').notNull(),
   sentAt: timestamp('sent_at').notNull().defaultNow(),
