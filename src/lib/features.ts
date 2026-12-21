@@ -13,8 +13,8 @@
  *     and where its send log lives
  *   · the per-customer opt-out, which is how a customer is excluded from the
  *     automatic sends, and the "last reminded" line that reports them
- *   · the transactional WhatsApp sends (order_received, order_ready,
- *     order_cancelled) and the per-phone bell that decides who receives them
+ *   · the transactional WhatsApp sends (src/lib/customer-whatsapp.ts) and the
+ *     per-phone bell that decides who receives them
  *
  * Typed `boolean` rather than left to infer `false` so the guarded branches
  * don't read as statically dead code.

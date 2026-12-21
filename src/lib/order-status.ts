@@ -15,6 +15,7 @@ import {
 import { createNextRecurringOrder } from './order-recurring';
 import { isOpenRecurring } from './order-next-change';
 import { refreshOrderButtonsAfterResponse } from './order-buttons';
+import { CUSTOMER_TEMPLATES, readyTemplate } from './customer-whatsapp';
 
 type OrderRow = typeof orders.$inferSelect;
 
@@ -132,7 +133,7 @@ export async function transitionOrderStatus(
         await notifyOrderReady(order.groupId, order.id, summary);
         if (shouldNotify) {
           const phones = await getNotifiablePhones(order.customerId);
-          await notifyCustomerWhatsApp(phones);
+          await notifyCustomerWhatsApp(phones, readyTemplate(order.isDelivery));
         }
       }
     } catch (err) {
@@ -162,7 +163,7 @@ export async function transitionOrderStatus(
   if (newStatus === 'cancelled' && shouldNotify) {
     try {
       const phones = await getNotifiablePhones(order.customerId);
-      await notifyCustomerWhatsApp(phones, 'order_cancelled');
+      await notifyCustomerWhatsApp(phones, CUSTOMER_TEMPLATES.cancelled);
     } catch (err) {
       console.error(`Failed to notify customer of cancellation for order ${order.id}:`, err);
     }

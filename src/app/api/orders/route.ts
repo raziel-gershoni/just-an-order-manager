@@ -8,6 +8,7 @@ import { z } from 'zod/v4';
 import { addDaysStr, resolveDeliveryDate, todayStr } from '@/lib/date-utils';
 import { bakeDay } from '@/lib/asap';
 import { notifyNewOrder, notifyCustomerWhatsApp } from '@/lib/notifications';
+import { CUSTOMER_TEMPLATES, orderTotalText } from '@/lib/customer-whatsapp';
 import { getNotifiablePhones } from '@/lib/customer-phones';
 import { priceOrderForWrite } from '@/lib/order-pricing';
 import { resolveAndPriceOrderLines } from '@/lib/order-lines';
@@ -294,10 +295,12 @@ export const POST = withGroup(async (request, auth, groupId) => {
   // WhatsApp notification to customer — name only, no weight, to notifiable phones
   if (notifyCustomer !== false) {
     const phones = await getNotifiablePhones(customer.id);
-    const itemsSummary = priced.lines
-      .map((l) => `${l.quantity} ${formatItemLabel(l.breadTypeName, l.breadSizeName, l.additionNames)}`)
-      .join(', ');
-    await notifyCustomerWhatsApp(phones, 'order_received', [itemsSummary]);
+    if (phones.length > 0) {
+      const itemsSummary = priced.lines
+        .map((l) => `${l.quantity} ${formatItemLabel(l.breadTypeName, l.breadSizeName, l.additionNames)}`)
+        .join(', ');
+      await notifyCustomerWhatsApp(phones, CUSTOMER_TEMPLATES.received, [itemsSummary, await orderTotalText(order.id)]);
+    }
   }
 
   return jsonResponse({ order, items: insertedItems }, 201);

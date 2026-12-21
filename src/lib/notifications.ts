@@ -594,13 +594,12 @@ export async function notifyOrderCancelled(
  */
 export async function notifyCustomerWhatsApp(
   customerPhones: string[] | null,
-  templateName?: string,
+  templateName: string,
   params?: string[]
 ) {
   if (!customerPhones || customerPhones.length === 0) return;
-  const template = templateName || process.env.WHATSAPP_TEMPLATE_NAME || 'order_ready';
   await Promise.allSettled(
-    customerPhones.map((p) => sendWhatsAppTemplate(p, template, 'he', params))
+    customerPhones.map((p) => sendWhatsAppTemplate(p, templateName, 'he', params))
   );
 }
 

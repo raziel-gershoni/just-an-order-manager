@@ -76,7 +76,6 @@ Copy `.env.example` to `.env.local` and fill in the values. Never commit real se
 | `CRON_SECRET` | Bearer secret authorizing the scheduled cron routes |
 | `WHATSAPP_TOKEN` | WhatsApp Business Cloud API token |
 | `WHATSAPP_PHONE_ID` | WhatsApp sender phone number ID |
-| `WHATSAPP_TEMPLATE_NAME` | Message template name (e.g. `order_ready`) |
 | `DEFAULT_BREAD_PRICE` | Fallback unit price when a bread type has none set |
 | `PUBLIC_SITE_GROUP_ID` | Which group's bakery is served at the root URL |
 | `DEPLOY_NOTIFY_CHAT_ID` | (Optional) Telegram chat to notify on each successful deploy |
