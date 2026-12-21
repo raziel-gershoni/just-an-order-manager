@@ -26,11 +26,18 @@ export function readyTemplate(isDelivery: boolean): string {
 }
 
 /**
- * The order's total as a customer reads it: "₪84", or "₪84.50" with agorot.
- * The app's one read rule (manual price, else the goods price, plus the
- * delivery fee). The templates label it סה״כ, so it stays true for a customer
- * who already paid ahead.
+ * A total as a customer reads it: "₪84", or "₪84.50" with agorot. The
+ * templates label it סה״כ, so it stays true for a customer who already paid
+ * ahead.
+ */
+export function totalText(total: number): string {
+  return formatAgorot(cents(total));
+}
+
+/**
+ * A saved order's total for the customer, by the app's one read rule (manual
+ * price, else the goods price, plus the delivery fee).
  */
 export async function orderTotalText(orderId: number): Promise<string> {
-  return formatAgorot(cents(await calculateOrderTotal(orderId)));
+  return totalText(await calculateOrderTotal(orderId));
 }

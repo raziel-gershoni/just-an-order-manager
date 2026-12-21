@@ -151,7 +151,11 @@ async function handler(request: Request) {
           const params = [formatWeekdayShort(c.deliveryDate!), summary, await orderTotalText(c.orderId)];
 
           for (const ph of phones) {
-            const ok = await sendWhatsAppTemplate(ph.phone, CUSTOMER_TEMPLATES.recurringReminder, 'he', params, undefined, { marketing: true });
+            // A utility template, so the plain messages endpoint. Not the
+            // marketing one: if Meta ever refiles it as marketing, the sends
+            // should fail where the morning health check sees them, not turn
+            // into marketing messages unnoticed (spec 2026-12-21).
+            const ok = await sendWhatsAppTemplate(ph.phone, CUSTOMER_TEMPLATES.recurringReminder, 'he', params);
             // The template is fixed in code, so the send names no template row.
             await db.insert(reminderSends).values({
               groupId: group.id,
