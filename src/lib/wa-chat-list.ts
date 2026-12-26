@@ -1,6 +1,6 @@
 import { israelDateStr, addDaysStr } from './date-utils';
 import { t } from './i18n';
-import { parseChatNumber, type ChatListItem } from './wa-chat-types';
+import { displayNumber, parseChatNumber, type ChatListItem } from './wa-chat-types';
 
 // Client-safe helpers of the chat list: the time label of a row and the search.
 
@@ -51,4 +51,24 @@ export function savedNumberMatches(stored: string, query: string): boolean {
   if (query.trim() === '') return true;
   const key = parseChatNumber(stored);
   return key !== null && digitsMatch(key, query.trim());
+}
+
+/** A display that is only a phone number (an unsaved chat with no WhatsApp name): its digits read left to right. */
+export const NUMBER_LIKE = /^[+\d][\d\s-]*$/;
+
+/**
+ * The small number under a row's name, for the rows that need it: a name that
+ * more than one row carries (two customers, or a customer and a WhatsApp name,
+ * look the same otherwise) and an unsaved row that shows a WhatsApp name. A row
+ * whose name is already the number, a hidden one, and a unique saved name show none.
+ */
+export function listNumbers(chats: ChatListItem[]): Map<number, string> {
+  const uses = new Map<string, number>();
+  for (const c of chats) uses.set(c.display, (uses.get(c.display) ?? 0) + 1);
+  const out = new Map<number, string>();
+  for (const c of chats) {
+    if (c.phone === null || c.hidden || NUMBER_LIKE.test(c.display)) continue;
+    if (!c.saved || (uses.get(c.display) ?? 0) > 1) out.set(c.id, displayNumber(c.phone));
+  }
+  return out;
 }

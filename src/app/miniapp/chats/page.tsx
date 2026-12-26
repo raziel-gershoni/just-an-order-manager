@@ -7,6 +7,7 @@ import { useGroup } from '@/hooks/useGroup';
 import { useT } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
 import { useVisiblePolling } from '@/hooks/useVisiblePolling';
+import { pollFailure } from '@/lib/wa-chat-view';
 import { ChatListView } from '@/components/chats/ChatListView';
 import { NewChatSheet } from '@/components/chats/NewChatSheet';
 import type { ChatListItem } from '@/lib/wa-chat-types';
@@ -26,6 +27,7 @@ export default function ChatsPage() {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [showNew, setShowNew] = useState(false);
+  const [expired, setExpired] = useState(false);
   // Whether a list has ever arrived: only the first failure replaces the screen, later ones keep the list.
   const everLoaded = useRef(false);
   const warned = useRef(false);
@@ -38,6 +40,7 @@ export default function ChatsPage() {
     setLoaded(false);
     setFailed(false);
     setQuery('');
+    setExpired(false);
   }
   useEffect(() => {
     everLoaded.current = false;
@@ -58,6 +61,18 @@ export default function ChatsPage() {
         setFailed(false);
       } catch (err) {
         if (!isCurrent()) return;
+        const why = pollFailure(err);
+        if (why === 'expired') {
+          // The app's login lasted its hour: stop asking, keep the list readable, say what to do.
+          console.warn('[wa-chats] list polling stopped: the app login expired');
+          setExpired(true);
+          return 'stop';
+        }
+        if (why === 'denied') {
+          console.warn('[wa-chats] list polling stopped: no longer allowed here');
+          router.replace('/miniapp');
+          return 'stop';
+        }
         console.error('[wa-chats] list load failed:', err);
         if (!everLoaded.current) {
           setFailed(true);
@@ -87,7 +102,8 @@ export default function ChatsPage() {
         onQuery={setQuery}
         onNew={() => setShowNew(true)}
         loading={!loaded && !failed}
-        failed={failed}
+        failed={failed && !expired}
+        expired={expired}
         onRetry={refreshNow}
         now={now}
       />

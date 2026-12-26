@@ -4,14 +4,15 @@ import { useLayoutEffect, useRef } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
 import { CHAT_TEXT_MAX } from '@/lib/wa-chat-types';
-
-/** Show the character count from here on. */
-const COUNTER_FROM = 3500;
+import { composerLimit } from '@/lib/wa-chat-view';
 
 /**
  * The reply box: grows with its text up to a few lines, 16 px (iOS doesn't zoom
  * into it). Enter is a new line (phones); the button sends. `until` says when
  * free text stops being possible, `error` why the last send didn't go out.
+ * A text over the limit is never cut: the send button is off and the counter
+ * says so. `locked` (the login ran out) keeps the text visible and replaces
+ * the rest with its line.
  */
 export function ChatComposer({
   text,
@@ -20,6 +21,7 @@ export function ChatComposer({
   sending,
   until,
   error,
+  locked,
 }: {
   text: string;
   onText: (v: string) => void;
@@ -27,6 +29,7 @@ export function ChatComposer({
   sending: boolean;
   until: string | null;
   error: string | null;
+  locked?: string | null;
 }) {
   const t = useT();
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -37,8 +40,8 @@ export function ChatComposer({
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   }, [text]);
-  const tooLong = text.length > CHAT_TEXT_MAX;
-  const canSend = text.trim() !== '' && !sending && !tooLong;
+  const { tooLong, showCounter, canSend: textOk } = composerLimit(text);
+  const canSend = textOk && !sending && !locked;
   return (
     <div className="space-y-1.5">
       <div className="flex items-end gap-2">
@@ -46,7 +49,7 @@ export function ChatComposer({
           ref={ta}
           rows={1}
           value={text}
-          maxLength={CHAT_TEXT_MAX}
+          readOnly={!!locked}
           onChange={(e) => onText(e.target.value)}
           aria-label={t('chats.composer_label')}
           placeholder={t('chats.composer_placeholder')}
@@ -63,14 +66,24 @@ export function ChatComposer({
           {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5 -scale-x-100" />}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
+      {locked ? (
+        <p role="status" className="text-xs text-destructive">
+          {locked}
         </p>
+      ) : tooLong ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('chats.err_too_long')}
+        </p>
+      ) : (
+        error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{until}</span>
-        {text.length >= COUNTER_FROM && (
+        <span>{locked ? null : until}</span>
+        {showCounter && (
           <span dir="ltr" className={tooLong ? 'text-destructive' : undefined}>
             {text.length}/{CHAT_TEXT_MAX}
           </span>

@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadError } from '@/components/ui/LoadError';
 import { useT } from '@/hooks/useLang';
-import { chatMatches } from '@/lib/wa-chat-list';
+import { chatMatches, listNumbers } from '@/lib/wa-chat-list';
 import type { ChatListItem } from '@/lib/wa-chat-types';
 import { ChatListRow } from './ChatListRow';
 
@@ -18,6 +18,7 @@ export function ChatListView({
   onNew,
   loading,
   failed,
+  expired = false,
   onRetry,
   now,
 }: {
@@ -27,11 +28,14 @@ export function ChatListView({
   onNew: () => void;
   loading: boolean;
   failed: boolean;
+  /** The login ran out: the list stays readable, a lasting line says what to do. */
+  expired?: boolean;
   onRetry: () => void;
   now: Date;
 }) {
   const t = useT();
   const shown = chats.filter((c) => chatMatches(c, query));
+  const numbers = listNumbers(chats);
   return (
     <div className="p-5 space-y-4 animate-fade-in">
       <div className="flex items-center justify-between gap-2">
@@ -53,6 +57,12 @@ export function ChatListView({
         />
       </div>
 
+      {expired && (
+        <p role="status" className="text-sm text-destructive">
+          {t('chats.login_expired_list')}
+        </p>
+      )}
+
       {failed ? (
         <LoadError onRetry={onRetry} />
       ) : loading ? (
@@ -68,7 +78,7 @@ export function ChatListView({
       ) : (
         <Card className="overflow-hidden p-0">
           {shown.map((c, i) => (
-            <ChatListRow key={c.id} chat={c} now={now} first={i === 0} />
+            <ChatListRow key={c.id} chat={c} now={now} first={i === 0} number={numbers.get(c.id) ?? null} />
           ))}
         </Card>
       )}

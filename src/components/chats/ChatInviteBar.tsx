@@ -20,12 +20,15 @@ export function ChatInviteBar({
   sending,
   result,
   onSend,
+  locked,
 }: {
   optedOut: boolean;
   neverWrote: boolean;
   sending: Occasion | null;
   result: string | null;
   onSend: (occasion: Occasion) => void;
+  /** The login ran out: the buttons are off and this line says why. */
+  locked?: string | null;
 }) {
   const t = useT();
   const [asking, setAsking] = useState<Occasion | null>(null);
@@ -59,7 +62,7 @@ export function ChatInviteBar({
               key={o}
               variant="outline"
               className="min-h-[44px] flex-1"
-              disabled={optedOut || sending !== null}
+              disabled={optedOut || sending !== null || !!locked}
               loading={sending === o}
               onClick={() => setAsking(o)}
             >
@@ -68,7 +71,12 @@ export function ChatInviteBar({
           ))}
         </div>
       )}
-      {result && (
+      {locked && (
+        <p role="status" className="text-xs text-destructive">
+          {locked}
+        </p>
+      )}
+      {!locked && result && (
         <p role="status" className="text-xs text-muted-foreground">
           {result}
         </p>

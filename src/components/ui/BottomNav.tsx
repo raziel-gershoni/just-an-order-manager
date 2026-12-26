@@ -43,7 +43,7 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
   const waiting = counted.groupId === activeGroupId ? counted.count : 0;
 
   // The count of chats waiting for an answer: read on mount and whenever the
-  // page changes (no timer). Only owners and managers may read it, so a baker
+  // page changes (no timer); a failed read leaves the number as it was. Only owners and managers may read it, so a baker
   // or driver never makes the request.
   useEffect(() => {
     if (!isStaff || !activeGroupId) return;
@@ -53,8 +53,8 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
         if (alive) setCounted({ groupId: activeGroupId, count: d.count });
       })
       .catch((err) => {
-        console.error('[wa-chats] waiting count failed:', err);
-        if (alive) setCounted({ groupId: activeGroupId, count: 0 });
+        // A failed read keeps the last count for this bakery (a 401 is the login running out: logged, nothing more).
+        console.error('[wa-chats] waiting count failed:', (err as { status?: number })?.status ?? '', err);
       });
     return () => {
       alive = false;

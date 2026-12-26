@@ -1,7 +1,7 @@
 import { addDaysStr, israelDateStr } from './date-utils';
 import { t } from './i18n';
 import type { GroupRole } from '@/hooks/useGroup';
-import type { ChatHeader, ChatMessageView, MediaKind } from './wa-chat-types';
+import { CHAT_TEXT_MAX, displayNumber, templateLabel, type ChatHeader, type ChatMessageView, type MediaKind } from './wa-chat-types';
 
 // Client-safe decisions of the chat screen, kept out of the components so they
 // are tested on their own (Hebrew wording, Israel time, what to show when).
@@ -64,12 +64,7 @@ export function composerMode(chat: ChatHeader, now: Date): ComposerMode {
   return chat.customers.some((c) => c.optOut) ? 'invite_opted_out' : 'invite';
 }
 
-/** What an automatic message was, in words; a template this screen doesn't know reads as a generic automatic message. */
-export function templateLabel(template: string): string {
-  const key = `chats.tpl.${template}`;
-  const label = t(key);
-  return label === key ? t('chats.tpl.other') : label;
-}
+export { templateLabel };
 
 /**
  * An optimistic bubble stands in for a send until the history shows it. Only a
@@ -278,4 +273,53 @@ const bare = (path: string) => path.split(/[?#]/)[0].replace(/\/+$/, '');
 export function backTarget(entryPath: string | null, currentPath: string): 'list' | 'back' {
   if (entryPath === null) return 'list';
   return bare(entryPath) === bare(currentPath) ? 'list' : 'back';
+}
+
+/** The number under a chat's name in the header, or null when there is none or the name already is the number. */
+export function shownNumber(display: string, phone: string | null): string | null {
+  if (phone === null) return null;
+  const n = displayNumber(phone);
+  return display === n ? null : n;
+}
+
+/** What a failed poll means for the screen: the login ran out, the member lost access, the chat is gone, or a passing problem. */
+export function pollFailure(err: unknown): 'expired' | 'denied' | 'not_found' | 'transient' {
+  switch ((err as { status?: number } | null)?.status) {
+    case 401:
+      return 'expired';
+    case 403:
+      return 'denied';
+    case 404:
+      return 'not_found';
+    default:
+      return 'transient';
+  }
+}
+
+/** What a failed action (send, invitation, "no answer needed") tells us: a refusal means it did not happen for certain; anything else may have. */
+export function actionOutcome(err: unknown): 'expired' | 'not_done' | 'unknown' {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 401) return 'expired';
+  return status === 403 || status === 404 ? 'not_done' : 'unknown';
+}
+
+export function sendErrorText(err: unknown): string {
+  const o = actionOutcome(err);
+  return o === 'expired' ? t('chats.err_expired_send') : o === 'not_done' ? t('chats.err_not_sent') : t('chats.send_unknown');
+}
+
+export function inviteErrorText(err: unknown): string {
+  const o = actionOutcome(err);
+  return o === 'expired' ? t('chats.err_expired') : o === 'not_done' ? t('chats.invite_failed') : t('chats.invite_unknown');
+}
+
+export function noAnswerErrorText(err: unknown): string {
+  const o = actionOutcome(err);
+  return o === 'expired' ? t('chats.err_expired') : o === 'not_done' ? t('chats.no_answer_failed') : t('chats.no_answer_unknown');
+}
+
+/** The text box's limit: a text over Meta's limit is never cut, it blocks the send and the counter says by how much. */
+export function composerLimit(text: string): { tooLong: boolean; canSend: boolean; showCounter: boolean } {
+  const tooLong = text.length > CHAT_TEXT_MAX;
+  return { tooLong, canSend: text.trim() !== '' && !tooLong, showCounter: text.length >= 3500 };
 }

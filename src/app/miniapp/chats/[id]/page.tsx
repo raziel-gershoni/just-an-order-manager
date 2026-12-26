@@ -21,8 +21,9 @@ import { LoadError } from '@/components/ui/LoadError';
 import { friendlyError } from '@/lib/utils';
 import type { ChatHeader, ChatMessageView, ChatPoll } from '@/lib/wa-chat-types';
 import {
-  composerMode, hasMoreOlder, highestId, inviteResultText, mergeMessages, mergePolled, nearBottom, optimisticDroppable,
-  pendingEchoed, presenceLine, sendFailureText, typingNow, validChatId, windowLine, type SendAnswer,
+  actionOutcome, composerMode, hasMoreOlder, highestId, inviteErrorText, inviteResultText, mergeMessages, mergePolled, nearBottom,
+  noAnswerErrorText, optimisticDroppable, pendingEchoed, pollFailure, presenceLine, sendErrorText, sendFailureText, typingNow,
+  validChatId, windowLine, type SendAnswer,
 } from '@/lib/wa-chat-view';
 
 const POLL_MS = 10_000;
@@ -72,6 +73,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
   const { apiFetch } = useApi();
   const t = useT();
   const toast = useToast();
+  const router = useRouter();
   const [chat, setChat] = useState<ChatHeader | null>(null);
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
   const [others, setOthers] = useState<ChatPoll['others']>([]);
@@ -80,6 +82,8 @@ function ChatScreen({ chatId }: { chatId: number }) {
   const [hasMore, setHasMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // The app's login lasted its hour: every request is refused until the app is reopened.
+  const [expired, setExpired] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -146,10 +150,22 @@ function ChatScreen({ chatId }: { chatId: number }) {
         if (p && (optimisticDroppable(p.answeredSeq, started) || pendingEchoed(p.text, p.baseId, next))) setPendingBoth(null);
       } catch (err) {
         if (!isCurrent()) return;
-        if ((err as { status?: number }).status === 404) {
+        // A refusal is final for this page: polling stops (a full reload starts it again).
+        const why = pollFailure(err);
+        if (why === 'not_found') {
           console.warn('[wa-chats] chat not found:', chatId);
           setNotFound(true);
-          return;
+          return 'stop';
+        }
+        if (why === 'expired') {
+          console.warn('[wa-chats] chat polling stopped: the app login expired');
+          setExpired(true);
+          return 'stop';
+        }
+        if (why === 'denied') {
+          console.warn('[wa-chats] chat polling stopped: no longer allowed here');
+          router.replace('/miniapp');
+          return 'stop';
         }
         console.error('[wa-chats] chat poll failed:', err);
         if (!everLoaded.current) setFailed(true);
@@ -232,10 +248,12 @@ function ChatScreen({ chatId }: { chatId: number }) {
       refreshNow();
     } catch (err) {
       console.error('[wa-chats] send failed:', err);
-      // Unknown whether it went out: the text stays in the box, and the history says.
+      // A refusal (login, access, no such chat) means it did not go out; only a dropped
+      // connection or a server error leaves it unknown. Either way the text stays in the box.
+      if (actionOutcome(err) === 'expired') setExpired(true);
       setPendingBoth(null);
       restore();
-      setSendError(t('chats.send_unknown'));
+      setSendError(sendErrorText(err));
       refreshNow();
     } finally {
       sendingRef.current = false;
@@ -255,7 +273,8 @@ function ChatScreen({ chatId }: { chatId: number }) {
       setInviteResult(inviteResultText(res));
     } catch (err) {
       console.error('[wa-chats] invitation failed:', err);
-      setInviteResult(friendlyError(err, t('chats.invite_failed')));
+      if (actionOutcome(err) === 'expired') setExpired(true);
+      setInviteResult(inviteErrorText(err));
     } finally {
       setInvite(null);
       refreshNow();
@@ -269,7 +288,8 @@ function ChatScreen({ chatId }: { chatId: number }) {
       refreshNow();
     } catch (err) {
       console.error('[wa-chats] no-answer failed:', err);
-      toast.error(friendlyError(err, t('chats.no_answer_failed')));
+      if (actionOutcome(err) === 'expired') setExpired(true);
+      toast.error(noAnswerErrorText(err));
     } finally {
       setNoAnswerBusy(false);
     }
@@ -329,11 +349,11 @@ function ChatScreen({ chatId }: { chatId: number }) {
           renderMedia={(m, c) => <ChatMedia key={m.id} chatId={chatId} message={m} content={c} now={now} />}
         />
       </div>
-      <ChatBottom barRef={bar} mode={mode ?? 'hidden'} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy}>
+      <ChatBottom barRef={bar} mode={mode ?? 'hidden'} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy} locked={expired}>
         {mode === 'text' ? (
-          <ChatComposer text={text} onText={setText} onSend={send} sending={sending} until={windowLine(chat.windowClosesAt, now)} error={sendError} />
+          <ChatComposer text={text} onText={setText} onSend={send} sending={sending} until={windowLine(chat.windowClosesAt, now)} error={sendError} locked={expired ? t('chats.login_expired') : null} />
         ) : (
-          <ChatInviteBar optedOut={mode === 'invite_opted_out'} neverWrote={chat.windowClosesAt === null} sending={invite} result={inviteResult} onSend={sendInvite} />
+          <ChatInviteBar optedOut={mode === 'invite_opted_out'} neverWrote={chat.windowClosesAt === null} sending={invite} result={inviteResult} onSend={sendInvite} locked={expired ? t('chats.login_expired') : null} />
         )}
       </ChatBottom>
       {showSave && chat.phone && (

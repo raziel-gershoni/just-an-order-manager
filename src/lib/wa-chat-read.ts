@@ -1,8 +1,8 @@
+import { after } from 'next/server';
 import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { customerPhones, customers, users, waChatMessages, waChatViews, waChats } from '@/db/schema';
 import { findCustomersByPhone } from './customer-phones';
-import { localPhoneDisplay } from './phone-links';
 import { markWhatsAppRead } from './whatsapp';
 import { t } from './i18n';
 import {
@@ -13,6 +13,7 @@ import {
   type ChatListItem,
   type ChatMessageView,
   type ChatPoll,
+  displayNumber,
   parseChatNumber,
   waDigits,
 } from './wa-chat-types';
@@ -30,6 +31,27 @@ const PAGE = 100;
 /** A write's timestamp is taken before its commit, so a poll may miss a row stamped just before its own `since`; asking again for this much earlier closes that. The client merges by id, so repeats are harmless. */
 const OVERLAP_SECONDS = 2;
 const WINDOW_MS = 24 * 3600 * 1000;
+
+/**
+ * Meta's read receipt goes out once the response has gone, so opening a chat
+ * never waits for it. Outside a request (where after() is unavailable) it is
+ * sent at once, not awaited. Never throws.
+ */
+function markReadAfterResponse(wamid: string): void {
+  const send = async () => {
+    try {
+      await markWhatsAppRead(wamid);
+    } catch (err) {
+      console.error('[wa-chats] read receipt failed:', wamid, err);
+    }
+  };
+  try {
+    after(send);
+  } catch (err) {
+    console.warn('[wa-chats] no request to run the read receipt after, sending it now:', wamid, err);
+    void send();
+  }
+}
 
 /** The database clock as ISO text with microseconds (a Date would round it). */
 const dbNow = sql<string>`to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
@@ -64,7 +86,7 @@ function displayOf(chat: { phone: string | null; profileName: string | null }, l
   if (linked.length > 0) return { display: linked.map((c) => c.name).join(' / '), saved: true, hidden };
   if (chat.profileName) return { display: chat.profileName, saved: false, hidden };
   if (chat.phone === null) return { display: t('chats.hidden_number'), saved: false, hidden: true };
-  return { display: localPhoneDisplay(chat.phone) ?? `+${chat.phone.replace(/\D/g, '')}`, saved: false, hidden: false };
+  return { display: displayNumber(chat.phone), saved: false, hidden: false };
 }
 
 // The subqueries name wa_chats.id in plain SQL: drizzle drops the table name from
@@ -181,7 +203,7 @@ export async function pollChat(
     .returning({ id: waChatMessages.id, wamid: waChatMessages.waMessageId })
     .then(async (claimed) => {
       const newest = claimed.reduce<(typeof claimed)[number] | null>((a, r) => (!a || r.id > a.id ? r : a), null);
-      if (newest?.wamid) await markWhatsAppRead(newest.wamid);
+      if (newest?.wamid) markReadAfterResponse(newest.wamid);
     });
 
   const base = db

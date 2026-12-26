@@ -14,6 +14,7 @@ export function ChatBottom({
   waiting,
   onNoAnswer,
   noAnswerBusy,
+  locked,
   barRef,
   children,
 }: {
@@ -21,6 +22,8 @@ export function ChatBottom({
   waiting: boolean;
   onNoAnswer: () => void;
   noAnswerBusy: boolean;
+  /** The login ran out: "no answer needed" is off. */
+  locked?: boolean;
   /** For the page to watch the bar's height. */
   barRef?: React.Ref<HTMLDivElement>;
   children: ReactNode;
@@ -32,7 +35,7 @@ export function ChatBottom({
         <button
           type="button"
           onClick={onNoAnswer}
-          disabled={noAnswerBusy}
+          disabled={noAnswerBusy || locked}
           className="mb-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-border px-3 text-sm text-muted-foreground active:bg-muted disabled:opacity-50"
         >
           <CheckCheck className="h-4 w-4" />

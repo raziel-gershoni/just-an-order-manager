@@ -5,6 +5,8 @@ import { ChevronRight } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
 import { useChatBack } from '@/hooks/useChatBack';
 import type { ChatHeader } from '@/lib/wa-chat-types';
+import { shownNumber } from '@/lib/wa-chat-view';
+import { NUMBER_LIKE } from '@/lib/wa-chat-list';
 import { ChatPresence } from './ChatPresence';
 
 const linkCls = 'inline-flex min-h-[32px] shrink-0 items-center rounded-md px-2 text-sm font-medium text-primary active:bg-primary/10';
@@ -29,6 +31,7 @@ export function ChatHeaderBar({
   const t = useT();
   const goBack = useChatBack();
   const many = chat.customers.length > 1;
+  const number = shownNumber(chat.display, chat.phone);
   return (
     <div data-sticky-header className="sticky top-0 z-30 border-b border-border bg-card/90 px-4 py-2 backdrop-blur-sm">
       <div className="flex items-center gap-2">
@@ -36,7 +39,14 @@ export function ChatHeaderBar({
           <ChevronRight className="h-5 w-5 text-muted-foreground" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold leading-tight tracking-tight">{chat.display}</h1>
+          <h1 className="truncate text-lg font-bold leading-tight tracking-tight">
+            {NUMBER_LIKE.test(chat.display) ? <span dir="ltr">{chat.display}</span> : chat.display}
+          </h1>
+          {number && (
+            <p className="truncate text-xs leading-tight text-muted-foreground">
+              <span dir="ltr" className="inline-block">{number}</span>
+            </p>
+          )}
           <ChatPresence line={presence} typing={typing} />
         </div>
         {chat.customers.length === 1 && (

@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { normalizePhoneNumber } from './phone-links';
+import { localPhoneDisplay, normalizePhoneNumber } from './phone-links';
 
 // Types of the WhatsApp conversations feature. Client-safe: no server imports,
 // because the chat screens import these too.
@@ -110,6 +110,18 @@ const MEDIA_KEYS: Record<MediaKind, string> = {
   sticker: 'chats.media_sticker',
 };
 
+/** What an automatic message was, in words; a template this screen doesn't know reads as a generic automatic message. */
+export function templateLabel(template: string): string {
+  const key = `chats.tpl.${template}`;
+  const label = t(key);
+  return label === key ? t('chats.tpl.other') : label;
+}
+
+/** A chat's number as staff read it: 050-1234567 for an Israeli one, +digits for any other. */
+export function displayNumber(phone: string): string {
+  return localPhoneDisplay(phone) ?? `+${phone.replace(/\D/g, '')}`;
+}
+
 /** One short line for the chat list: what the last message was. */
 export function previewText(content: ChatContent): string {
   switch (content.kind) {
@@ -119,8 +131,13 @@ export function previewText(content: ChatContent): string {
       const caption = content.caption?.split('\n').map((l) => l.trim()).find((l) => l !== '');
       return caption || t(MEDIA_KEYS[content.media]);
     }
-    case 'template':
-      return t('chats.preview_template');
+    case 'template': {
+      // An invitation is something staff sent by hand: it reads as itself. Anything
+      // else is automatic, and says which message it was when it is known.
+      const label = templateLabel(content.template);
+      if (content.template.startsWith('order_invite_')) return label;
+      return label === t('chats.tpl.other') ? t('chats.preview_template') : `${t('chats.preview_template')}: ${label}`;
+    }
     case 'location':
       return t('chats.preview_location');
     case 'contacts':
