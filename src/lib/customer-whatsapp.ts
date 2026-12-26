@@ -63,14 +63,23 @@ export function totalMessageSend(msg: TotalMessage, paymentPhone: string | null)
   return { template, params: base };
 }
 
-/** The group's payment number as customers see it, or null when it isn't set. */
+/**
+ * The group's payment number as customers see it, or null when it isn't set.
+ * A failed read is logged and counts as unset: the message still goes out, on
+ * the template without the payment line, rather than not at all.
+ */
 export async function paymentPhoneOf(groupId: number): Promise<string | null> {
-  const [row] = await db
-    .select({ paymentPhone: groups.paymentPhone })
-    .from(groups)
-    .where(eq(groups.id, groupId))
-    .limit(1);
-  return row?.paymentPhone?.trim() || null;
+  try {
+    const [row] = await db
+      .select({ paymentPhone: groups.paymentPhone })
+      .from(groups)
+      .where(eq(groups.id, groupId))
+      .limit(1);
+    return row?.paymentPhone?.trim() || null;
+  } catch (err) {
+    console.error(`[customer-whatsapp] reading group ${groupId}'s payment number failed, sending without it:`, err);
+    return null;
+  }
 }
 
 /** The invitation template for an occasion of the manual send. */

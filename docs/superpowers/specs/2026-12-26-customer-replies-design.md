@@ -86,7 +86,7 @@ Eight new templates, all Hebrew (`he`), each with the same TEXT header the curre
 
 - New column `groups.payment_phone`, a nullable varchar(32).
 - On the settings screen, a small card with one phone field, editable by the owner and managers (`canManage`), saved through the group's existing settings route. Label: the number customers pay by Bit and PayBox. Hint: new-order and weekly-order messages show it.
-- Shown to customers as typed, trimmed.
+- Must be an Israeli number (Bit and PayBox take only those), refused otherwise. Stored and shown in local form with one dash, `050-1234567`: inside a Hebrew line, spaces or a leading + get reordered by the bidi algorithm, a dash between digits doesn't (changed in the final review, 2026-12-26; was "as typed, trimmed").
 - A send on a v3 template that Meta refuses is logged and fails as sends do today; it does not fall back to v2. The only fallback is the empty setting.
 - Which template goes out, decided at send time:
   - weekly-order reminder for an order whose `orders.paid` is true: `order_recurring_reminder_paid`, whatever the setting;

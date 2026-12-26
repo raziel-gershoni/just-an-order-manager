@@ -6,7 +6,7 @@ import { getBot } from './bot';
 import { t } from './i18n';
 import { notifyWhatsAppReplied } from './notifications';
 import { sendWhatsAppText } from './whatsapp';
-import { findForwardCopy, forwardCopyChats, recordForwardCopies } from './wa-forward-copies';
+import { findForwardCopy, forwardCopyChats, recordForwardCopies, type ForwardCopy } from './wa-forward-copies';
 import { last4, type InboundStatus } from './whatsapp-inbound';
 
 /** Meta's answer when the 24 hours since the customer's last message are over. */
@@ -18,16 +18,39 @@ function refusalText(code: number | null): string {
   return t('wa.reply_failed').replace('{code}', String(code));
 }
 
-/** A short answer to staff, under the message it is about. A failure is logged: the answer is all it costs. */
-async function notice(chatId: string, replyTo: number, text: string): Promise<void> {
+/** A short answer to staff, under the message it is about; its id, or null when it failed (logged). */
+async function notice(chatId: string, replyTo: number, text: string): Promise<number | null> {
   try {
-    await getBot().api.sendMessage(chatId, text, {
+    const sent = await getBot().api.sendMessage(chatId, text, {
       reply_parameters: { message_id: replyTo, allow_sending_without_reply: true },
     });
+    return sent.message_id;
   } catch (err) {
     const why = err instanceof GrammyError ? { code: err.error_code, description: err.description } : err;
     console.error(`[wa-replies] notice to chatId ${chatId} failed:`, why);
+    return null;
   }
+}
+
+/**
+ * The replier's own message and the bot's answer under it become copies of the
+ * same forward, so replying to either (the natural next step in the thread)
+ * still goes to the customer instead of becoming an order draft.
+ */
+async function keepThread(copy: ForwardCopy, chatId: string, ids: (number | null)[]): Promise<void> {
+  await recordForwardCopies(
+    ids
+      .filter((id): id is number => id !== null)
+      .map((messageId) => ({
+        chatId,
+        messageId,
+        groupId: copy.groupId,
+        inboundMessageId: copy.inboundMessageId,
+        waPhone: copy.waPhone,
+        customerId: copy.customerId,
+        senderLine: copy.senderLine,
+      }))
+  );
 }
 
 /** The replier, when they are an owner or a manager of the group the forward came to. */
@@ -70,12 +93,12 @@ export async function handleStaffReply(input: {
   }
   if (input.text === null) {
     console.info('[wa-replies] non-text reply, not sent', log);
-    await notice(chatId, messageId, t('wa.reply_text_only'));
+    await keepThread(copy, chatId, [messageId, await notice(chatId, messageId, t('wa.reply_text_only'))]);
     return 'handled';
   }
   if (!copy.waPhone) {
     console.info('[wa-replies] Meta hid the customer number, reply not sent', log);
-    await notice(chatId, messageId, t('wa.reply_no_number'));
+    await keepThread(copy, chatId, [messageId, await notice(chatId, messageId, t('wa.reply_no_number'))]);
     return 'handled';
   }
 
@@ -106,7 +129,7 @@ export async function handleStaffReply(input: {
     } catch (err) {
       console.error('[wa-replies] could not store the refusal', log, err);
     }
-    await notice(chatId, messageId, refusalText(res.code));
+    await keepThread(copy, chatId, [messageId, await notice(chatId, messageId, refusalText(res.code))]);
     return 'handled';
   }
 
@@ -117,7 +140,7 @@ export async function handleStaffReply(input: {
     // The text went out; only a later delivery failure from Meta can't be matched to it.
     console.error('[wa-replies] could not store the sent reply', log, err);
   }
-  await notice(chatId, messageId, t('wa.reply_sent'));
+  await keepThread(copy, chatId, [messageId, await notice(chatId, messageId, t('wa.reply_sent'))]);
 
   try {
     const others = (await forwardCopyChats(copy.inboundMessageId, copy.groupId)).filter((c) => c !== chatId);

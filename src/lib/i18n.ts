@@ -635,7 +635,7 @@ const translations: Record<string, string> = {
   // A staff answer to the customer: written as a Telegram reply to the forward
   'notify.wa_replied': '<b>↩️ התשובה של {name}</b>',
   'wa.reply_sent': 'נשלח',
-  'wa.reply_text_only': 'רק טקסט נשלח ללקוח בינתיים',
+  'wa.reply_text_only': 'לא נשלח: בינתיים אפשר לשלוח ללקוח רק טקסט',
   'wa.reply_no_number': 'המספר של הלקוח לא גלוי לנו, אי אפשר להשיב מכאן',
   'wa.reply_window_closed': 'לא נשלח: עברו יותר מ־24 שעות מההודעה האחרונה של הלקוח, ובוואטסאפ אפשר לשלוח עכשיו רק הודעה מוכנה. אפשר לשלוח הזמנה לשבת או לשבוע ממסך הלקוח',
   'wa.reply_failed': 'לא נשלח (שגיאה {code})',
@@ -964,6 +964,7 @@ const translations: Record<string, string> = {
   'payment_phone.title': 'תשלום',
   'payment_phone.label': 'מספר לתשלום בביט ובפייבוקס',
   'payment_phone.hint': 'מופיע ללקוחות בהודעת ההזמנה החדשה ובתזכורת ההזמנה הקבועה',
+  'payment_phone.invalid': 'צריך מספר טלפון ישראלי, למשל 050-1234567',
   'kitchen.settings_hint': 'טלפון במטבח שמציג את ההזמנות של היום והימים הבאים ומתעדכן לבד. לצפייה בלבד.',
   'kitchen.connect': 'חבר מסך',
   'kitchen.valid_until': 'סורקים במצלמה של הטלפון במטבח. הקוד תקף עד {time}, לשימוש אחד.',

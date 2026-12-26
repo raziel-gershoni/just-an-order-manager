@@ -7,6 +7,7 @@ import { useT } from '@/hooks/useLang';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { localPhoneDisplay } from '@/lib/phone-links';
 
 /**
  * The number customers pay by Bit and PayBox. The new-order and weekly-order
@@ -29,6 +30,11 @@ export function PaymentPhoneCard({ groupId, initial }: { groupId: number; initia
   const changed = value.trim() !== saved;
 
   async function save() {
+    // Bit and PayBox take Israeli numbers only; the server checks the same.
+    if (value.trim() !== '' && !localPhoneDisplay(value)) {
+      toast.error(t('payment_phone.invalid'));
+      return;
+    }
     setSaving(true);
     try {
       const { group } = await apiFetch<{ group: { paymentPhone: string | null } }>(`/groups/${groupId}`, {
@@ -54,6 +60,7 @@ export function PaymentPhoneCard({ groupId, initial }: { groupId: number; initia
           label={t('payment_phone.label')}
           type="tel"
           inputMode="tel"
+          dir="ltr"
           maxLength={32}
           value={value}
           disabled={!loaded}

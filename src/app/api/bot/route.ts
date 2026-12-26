@@ -705,7 +705,13 @@ function setupHandlers(bot: import('grammy').Bot) {
       });
     } catch (e) {
       // Not passed on: a half-handled answer must not also become an order draft.
+      // Nothing throws once the text is out, so the replier is told it wasn't sent.
       console.error('[wa-replies] reply handler failed', { telegramId: ctx.from.id, error: e instanceof Error ? e.message : String(e) });
+      try {
+        await ctx.reply(t('wa.reply_not_sent'), { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
+      } catch (err) {
+        console.error('[wa-replies] could not tell the replier', { telegramId: ctx.from.id, error: err instanceof Error ? err.message : String(err) });
+      }
       return;
     }
     if (outcome === 'pass') return next();

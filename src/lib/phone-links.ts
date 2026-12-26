@@ -27,6 +27,20 @@ export function normalizePhoneNumber(phone: string): string | null {
 }
 
 /**
+ * An Israeli number the way it reads inside Hebrew text: local form, one dash
+ * after the prefix (050-1234567). Digits joined by a dash stay one left-to-right
+ * run in a right-to-left line, while spaces or a leading + get reordered by the
+ * bidi algorithm (050 123 4567 shows as 4567 123 050). Null when it isn't an
+ * Israeli number.
+ */
+export function localPhoneDisplay(phone: string): string | null {
+  const intl = normalizePhoneNumber(phone);
+  if (!intl) return null;
+  const local = '0' + intl.slice(3);
+  return `${local.slice(0, 3)}-${local.slice(3)}`;
+}
+
+/**
  * A click-to-chat link for a stored number, or null when it isn't a number we
  * can open a chat with.
  *

@@ -6,6 +6,9 @@ import { z } from 'zod/v4';
 import { sendWhatsAppTemplate } from '@/lib/whatsapp';
 import { inviteTemplate } from '@/lib/customer-whatsapp';
 
+/** Invitations in flight at once. */
+const SEND_BATCH = 10;
+
 const sendSchema = z
   .object({
     occasion: z.enum(['week_start', 'shabbat']),
@@ -106,30 +109,31 @@ export const POST = withGroup(async (request, auth, groupId) => {
     skippedNoPhone = allowedIds.filter((id) => !withTarget.has(id)).length;
   }
 
-  // Send + log, one row per phone.
+  // Send + log, one row per phone, a few at a time: select all can pick the
+  // whole list, and a burst of hundreds would run into Meta's rate limit.
   let sent = 0;
   let failed = 0;
-  const results = await Promise.allSettled(
-    targets.map(async (tgt) => {
-      const ok = await sendWhatsAppTemplate(tgt.phone, template, 'he', undefined, undefined, { marketing: true });
-      // The log keeps the occasion; template_id is for the old rotated templates only.
-      await db.insert(reminderSends).values({
-        groupId,
-        customerId: tgt.customerId,
-        phoneId: tgt.phoneId,
-        occasion,
-        status: ok ? 'sent' : 'failed',
-      });
-      if (ok) sent += 1;
-      else failed += 1;
-    })
-  );
-  // Surface unexpected exceptions (DB insert failures etc.) as failures — and
-  // log the reason, which was previously swallowed.
-  for (const r of results) {
-    if (r.status === 'rejected') {
-      failed += 1;
-      console.error('[reminders/send] send task rejected:', r.reason);
+  const sendOne = async (tgt: Target) => {
+    const ok = await sendWhatsAppTemplate(tgt.phone, template, 'he', undefined, undefined, { marketing: true });
+    // The log keeps the occasion; template_id is for the old rotated templates only.
+    await db.insert(reminderSends).values({
+      groupId,
+      customerId: tgt.customerId,
+      phoneId: tgt.phoneId,
+      occasion,
+      status: ok ? 'sent' : 'failed',
+    });
+    if (ok) sent += 1;
+    else failed += 1;
+  };
+  for (let i = 0; i < targets.length; i += SEND_BATCH) {
+    const results = await Promise.allSettled(targets.slice(i, i + SEND_BATCH).map(sendOne));
+    // Unexpected exceptions (a failed log insert) count as failures, with the reason logged.
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        failed += 1;
+        console.error('[reminders/send] send task rejected:', r.reason);
+      }
     }
   }
 

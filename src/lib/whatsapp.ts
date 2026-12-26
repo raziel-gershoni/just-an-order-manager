@@ -154,7 +154,9 @@ export async function sendWhatsAppText(to: string, text: string): Promise<WhatsA
     logSuppressed('WhatsApp text');
     return { ok: false, code: null, error: 'outbound disabled' };
   }
-  const normalized = normalizePhoneNumber(to);
+  // A number Meta itself gave (a reply goes back to the wa_id the customer wrote
+  // from, any country) is used as it is; anything else is read as an Israeli one.
+  const normalized = /^[1-9]\d{7,14}$/.test(to) ? to : normalizePhoneNumber(to);
   if (!normalized) {
     console.error('WhatsApp text skipped — unrecognized phone number:', JSON.stringify(to));
     return { ok: false, code: null, error: 'unrecognized phone number' };

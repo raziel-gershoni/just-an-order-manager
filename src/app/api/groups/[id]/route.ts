@@ -4,6 +4,8 @@ import { groups } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod/v4';
 import { revalidatePublicSite } from '@/lib/public-site';
+import { sanitizePhoneInput } from '@/lib/customer-phones';
+import { localPhoneDisplay } from '@/lib/phone-links';
 
 const decimalStr = z.string().regex(/^\d+(\.\d{1,2})?$/);
 
@@ -37,7 +39,8 @@ const updateGroupSchema = z.object({
   deliveryCities: z.array(z.string().min(1).max(255)).max(100).optional(),
   recurringRemindersEnabled: z.boolean().optional(),
   kitchenShowRecipe: z.boolean().optional(),
-  // Shown to customers in WhatsApp; trimmed, and blank clears it.
+  // Shown to customers in WhatsApp (Bit and PayBox, so an Israeli number),
+  // stored as it reads in Hebrew text; blank clears it.
   paymentPhone: z.string().trim().max(32).nullable().optional(),
 });
 
@@ -101,7 +104,15 @@ export const PATCH = withAuth(async (request, auth) => {
     updates.recurringRemindersEnabled = parsed.data.recurringRemindersEnabled;
   }
   if (parsed.data.kitchenShowRecipe !== undefined) updates.kitchenShowRecipe = parsed.data.kitchenShowRecipe;
-  if (parsed.data.paymentPhone !== undefined) updates.paymentPhone = parsed.data.paymentPhone || null;
+  if (parsed.data.paymentPhone !== undefined) {
+    const typed = sanitizePhoneInput(parsed.data.paymentPhone ?? '');
+    if (typed === '') updates.paymentPhone = null;
+    else {
+      const shown = localPhoneDisplay(typed);
+      if (!shown) return errorResponse('Payment number must be an Israeli phone number');
+      updates.paymentPhone = shown;
+    }
+  }
   // Saving only stores the text; the route endpoint geocodes it lazily and
   // re-looks-up when the text no longer matches the cached query.
   if (parsed.data.deliveryHomeAddress !== undefined) {

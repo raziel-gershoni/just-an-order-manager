@@ -292,18 +292,23 @@ export const POST = withGroup(async (request, auth, groupId) => {
     asapAsk,
   });
 
-  // WhatsApp notification to customer — name only, no weight, to notifiable phones
+  // WhatsApp notification to customer — name only, no weight, to notifiable phones.
+  // The order is saved: a failure here is logged, never answered as an error
+  // (a retry of the request would create the order twice).
   if (notifyCustomer !== false) {
-    const phones = await getNotifiablePhones(customer.id);
-    if (phones.length > 0) {
-      const itemsSummary = priced.lines
-        .map((l) => `${l.quantity} ${formatItemLabel(l.breadTypeName, l.breadSizeName, l.additionNames)}`)
-        .join(', ');
-      // The total from the price just frozen onto the order, by the same rule as
-      // a read, so nothing can fail here after the order is saved.
-      const total = totalText(orderTotalFromGoods(order, pricing.goods));
-      const send = totalMessageSend({ kind: 'received', items: itemsSummary, total }, await paymentPhoneOf(groupId));
-      await notifyCustomerWhatsApp(phones, send.template, send.params);
+    try {
+      const phones = await getNotifiablePhones(customer.id);
+      if (phones.length > 0) {
+        const itemsSummary = priced.lines
+          .map((l) => `${l.quantity} ${formatItemLabel(l.breadTypeName, l.breadSizeName, l.additionNames)}`)
+          .join(', ');
+        // The total from the price just frozen onto the order, by the same rule as a read.
+        const total = totalText(orderTotalFromGoods(order, pricing.goods));
+        const send = totalMessageSend({ kind: 'received', items: itemsSummary, total }, await paymentPhoneOf(groupId));
+        await notifyCustomerWhatsApp(phones, send.template, send.params);
+      }
+    } catch (err) {
+      console.error(`[orders] order ${order.id} saved, but its WhatsApp message to the customer failed:`, err);
     }
   }
 
