@@ -8,7 +8,7 @@ import { z } from 'zod/v4';
 import { addDaysStr, resolveDeliveryDate, todayStr } from '@/lib/date-utils';
 import { bakeDay } from '@/lib/asap';
 import { notifyNewOrder, notifyCustomerWhatsApp } from '@/lib/notifications';
-import { CUSTOMER_TEMPLATES, totalText } from '@/lib/customer-whatsapp';
+import { totalMessageSend, paymentPhoneOf, totalText } from '@/lib/customer-whatsapp';
 import { getNotifiablePhones } from '@/lib/customer-phones';
 import { priceOrderForWrite, orderTotalFromGoods } from '@/lib/order-pricing';
 import { resolveAndPriceOrderLines } from '@/lib/order-lines';
@@ -302,7 +302,8 @@ export const POST = withGroup(async (request, auth, groupId) => {
       // The total from the price just frozen onto the order, by the same rule as
       // a read, so nothing can fail here after the order is saved.
       const total = totalText(orderTotalFromGoods(order, pricing.goods));
-      await notifyCustomerWhatsApp(phones, CUSTOMER_TEMPLATES.received, [itemsSummary, total]);
+      const send = totalMessageSend({ kind: 'received', items: itemsSummary, total }, await paymentPhoneOf(groupId));
+      await notifyCustomerWhatsApp(phones, send.template, send.params);
     }
   }
 

@@ -14,6 +14,7 @@ import { ControlCenterTabs } from '@/components/ui/ControlCenterTabs';
 import { getInitial } from '@/lib/name-utils';
 import Link from 'next/link';
 import { LoadError } from '@/components/ui/LoadError';
+import { PaymentPhoneCard } from '@/components/settings/PaymentPhoneCard';
 import { KitchenScreenCard } from '@/components/settings/KitchenScreenCard';
 import { McpKeyCard } from '@/components/settings/McpKeyCard';
 import { RecurringRemindersCard } from '@/components/settings/RecurringRemindersCard';
@@ -57,6 +58,8 @@ export default function SettingsPage() {
   // The automatic weekly-order reminder switch: null until the group has loaded.
   const [recurringReminders, setRecurringReminders] = useState<boolean | null>(null);
   const [mcpKeyCreatedAt, setMcpKeyCreatedAt] = useState<string | null>(null);
+  // Where customers pay by Bit and PayBox: undefined until the group has loaded.
+  const [paymentPhone, setPaymentPhone] = useState<string | null | undefined>(undefined);
 
   const [inviteRole, setInviteRole] = useState<'manager' | 'baker' | 'driver'>('baker');
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -80,6 +83,7 @@ export default function SettingsPage() {
           kitchenShowRecipe: boolean;
           recurringRemindersEnabled: boolean;
           mcpKeyCreatedAt: string | null;
+          paymentPhone: string | null;
         };
         role: string;
       }>(`/groups/${activeGroupId}`),
@@ -99,6 +103,7 @@ export default function SettingsPage() {
         setKitchenShowRecipe(g.group.kitchenShowRecipe ?? true);
         setRecurringReminders(g.group.recurringRemindersEnabled ?? false);
         setMcpKeyCreatedAt(g.group.mcpKeyCreatedAt ?? null);
+        setPaymentPhone(g.group.paymentPhone ?? null);
         setMembers(m.members);
         setInvites(i.invites);
       })
@@ -407,6 +412,8 @@ export default function SettingsPage() {
       </section>
 
       {canManage && activeGroupId && <RecurringRemindersCard groupId={activeGroupId} initialEnabled={recurringReminders} />}
+
+      {canManage && activeGroupId && <PaymentPhoneCard groupId={activeGroupId} initial={paymentPhone} />}
 
       {canManage && activeGroupId && <KitchenScreenCard groupId={activeGroupId} initialShowRecipe={kitchenShowRecipe} />}
 

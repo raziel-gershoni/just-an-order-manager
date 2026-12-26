@@ -37,6 +37,8 @@ const updateGroupSchema = z.object({
   deliveryCities: z.array(z.string().min(1).max(255)).max(100).optional(),
   recurringRemindersEnabled: z.boolean().optional(),
   kitchenShowRecipe: z.boolean().optional(),
+  // Shown to customers in WhatsApp; trimmed, and blank clears it.
+  paymentPhone: z.string().trim().max(32).nullable().optional(),
 });
 
 const DELIVERY_KEYS = [
@@ -86,6 +88,9 @@ export const PATCH = withAuth(async (request, auth) => {
   if (parsed.data.kitchenShowRecipe !== undefined && !canManage) {
     return errorResponse('Only owner or manager can edit order display', 403);
   }
+  if (parsed.data.paymentPhone !== undefined && !canManage) {
+    return errorResponse('Only owner or manager can edit the payment number', 403);
+  }
 
   const updates: Record<string, unknown> = {};
   if (parsed.data.name !== undefined) updates.name = parsed.data.name;
@@ -96,6 +101,7 @@ export const PATCH = withAuth(async (request, auth) => {
     updates.recurringRemindersEnabled = parsed.data.recurringRemindersEnabled;
   }
   if (parsed.data.kitchenShowRecipe !== undefined) updates.kitchenShowRecipe = parsed.data.kitchenShowRecipe;
+  if (parsed.data.paymentPhone !== undefined) updates.paymentPhone = parsed.data.paymentPhone || null;
   // Saving only stores the text; the route endpoint geocodes it lazily and
   // re-looks-up when the text no longer matches the cached query.
   if (parsed.data.deliveryHomeAddress !== undefined) {

@@ -178,6 +178,9 @@ export const groups = pgTable('groups', {
   // shown once when issued. GET /api/groups/:id drops the hash from its reply.
   mcpKeyHash: varchar('mcp_key_hash', { length: 64 }),
   mcpKeyCreatedAt: timestamp('mcp_key_created_at', { withTimezone: true }),
+  // The number customers pay by Bit and PayBox, shown in the new-order and
+  // weekly-order WhatsApp messages; null until set (src/lib/customer-whatsapp.ts).
+  paymentPhone: varchar('payment_phone', { length: 32 }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 },
 (table) => [uniqueIndex('groups_mcp_key_hash_idx').on(table.mcpKeyHash)]);
@@ -590,6 +593,60 @@ export const whatsappInbound = pgTable('whatsapp_inbound', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   forwardedAt: timestamp('forwarded_at', { withTimezone: true }),
 });
+
+// Every Telegram message a forwarded WhatsApp message became (and every copy of
+// a staff answer), so a reply to it goes back to the customer
+// (src/lib/wa-forward-copies.ts). wa_phone is null when Meta hid the number;
+// customer_id only when exactly one customer matched. Kept 30 days.
+export const waForwardCopies = pgTable(
+  'wa_forward_copies',
+  {
+    id: serial('id').primaryKey(),
+    chatId: varchar('chat_id', { length: 50 }).notNull(),
+    messageId: integer('message_id').notNull(),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id),
+    inboundMessageId: varchar('inbound_message_id', { length: 128 }).notNull(),
+    waPhone: varchar('wa_phone', { length: 32 }),
+    customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    senderLine: text('sender_line').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('wa_forward_copies_tg_message_uniq').on(table.chatId, table.messageId),
+    index('wa_forward_copies_inbound_idx').on(table.inboundMessageId),
+  ]
+);
+
+// Each staff reply sent to a customer from Telegram (src/lib/wa-replies.ts).
+// Claimed by (chat_id, tg_message_id) before the send, so a re-delivered update
+// sends once; wa_message_id is Meta's id once it accepted the text.
+export const waReplies = pgTable(
+  'wa_replies',
+  {
+    id: serial('id').primaryKey(),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id),
+    inboundMessageId: varchar('inbound_message_id', { length: 128 }).notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    chatId: varchar('chat_id', { length: 50 }).notNull(),
+    tgMessageId: integer('tg_message_id').notNull(),
+    toPhone: varchar('to_phone', { length: 32 }).notNull(),
+    text: text('text').notNull(),
+    waMessageId: varchar('wa_message_id', { length: 128 }),
+    status: varchar('status', { length: 16 }).$type<'sending' | 'sent' | 'refused' | 'failed'>().notNull(),
+    errorCode: integer('error_code'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('wa_replies_tg_message_uniq').on(table.chatId, table.tgMessageId),
+    uniqueIndex('wa_replies_wa_message_uniq').on(table.waMessageId),
+  ]
+);
 
 // The order buttons the bot has sent, one row per button on each message
 // (src/lib/order-buttons.ts). `position` is the button's row in the keyboard.

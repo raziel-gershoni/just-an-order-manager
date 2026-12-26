@@ -6,7 +6,7 @@ import { addDaysStr, formatWeekdayShort, israelMidnight, todayStr, weekdayIndex 
 import { sendWhatsAppTemplate } from '@/lib/whatsapp';
 import { getNotifiablePhoneRows } from '@/lib/customer-phones';
 import { buildOrderItemsSummary } from '@/lib/order-summary';
-import { CUSTOMER_TEMPLATES, orderTotalText } from '@/lib/customer-whatsapp';
+import { totalMessageSend, paymentPhoneOf, orderTotalText } from '@/lib/customer-whatsapp';
 
 export const maxDuration = 60;
 
@@ -70,6 +70,7 @@ async function handler(request: Request) {
         .select({
           orderId: orders.id,
           deliveryDate: orders.deliveryDate,
+          paid: orders.paid,
           customerId: customers.id,
           optOut: customers.reminderOptOut,
         })
@@ -86,6 +87,9 @@ async function handler(request: Request) {
           )
         )
         .orderBy(asc(orders.deliveryDate), asc(orders.id));
+
+      // Read once per group: where these messages tell customers to pay.
+      const paymentPhone = await paymentPhoneOf(group.id);
 
       // One reminder per customer per run — a customer with two orders in the
       // same window is reminded once, for the soonest. Cross-run/retry duplicates are
@@ -146,16 +150,20 @@ async function handler(request: Request) {
             console.warn(`[cron/recurring-reminder] order ${c.orderId} has no items — skipping`);
             continue;
           }
-          // {{1}} the delivery day ("יום ה׳ 24/12"); the window query only
-          // returns dated orders. {{3}} the order's total.
-          const params = [formatWeekdayShort(c.deliveryDate!), summary, await orderTotalText(c.orderId)];
+          // The delivery day ("יום ה׳ 24/12"; the window query only returns
+          // dated orders), the items and the total, and where to pay unless the
+          // order is already paid.
+          const send = totalMessageSend(
+            { kind: 'reminder', day: formatWeekdayShort(c.deliveryDate!), items: summary, total: await orderTotalText(c.orderId), paid: c.paid },
+            paymentPhone
+          );
 
           for (const ph of phones) {
             // A utility template, so the plain messages endpoint. Not the
             // marketing one: if Meta ever refiles it as marketing, the sends
             // should fail where the morning health check sees them, not turn
             // into marketing messages unnoticed (spec 2026-12-21).
-            const ok = await sendWhatsAppTemplate(ph.phone, CUSTOMER_TEMPLATES.recurringReminder, 'he', params);
+            const ok = await sendWhatsAppTemplate(ph.phone, send.template, 'he', send.params);
             // The template is fixed in code, so the send names no template row.
             await db.insert(reminderSends).values({
               groupId: group.id,
