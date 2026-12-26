@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkWhatsAppSignature, isValidVerifyToken } from '@/lib/whatsapp-signature';
 import { parseMessagesValue, parseStatusesValue, parseErrorsValue, last4 } from '@/lib/whatsapp-inbound';
+import { handleReplyStatus } from '@/lib/wa-replies';
 import { handleInboundMessage } from '@/lib/whatsapp-inbound-handler';
 
 // A forwarded video is downloaded from Meta and uploaded to Telegram inside the
@@ -85,6 +86,8 @@ export async function POST(req: NextRequest) {
         const line = { account: accountId, messageId: s.messageId, status: s.status, to: last4(s.recipient) };
         if (s.status === 'failed') {
           console.error('[wa-webhook] status failed', line, s.error);
+          // A staff answer that never arrived: its writer is told (never throws).
+          await handleReplyStatus(s);
         } else {
           console.info('[wa-webhook] status', line);
         }

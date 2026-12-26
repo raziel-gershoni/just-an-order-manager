@@ -1,6 +1,7 @@
 import { after } from 'next/server';
 import { webhookCallback, GrammyError, InlineKeyboard, type Context } from 'grammy';
 import { ensureBotSetup } from '@/lib/bot';
+import { handleStaffReply } from '@/lib/wa-replies';
 import { db } from '@/db';
 import {
   users,
@@ -685,6 +686,30 @@ function setupHandlers(bot: import('grammy').Bot) {
   // ---- Orders sent as a message (voice or text) ----
   // Registered last: a handled command never calls next(), so it never gets here.
   // An edited message arrives as `edited_message` and matches none of these filters.
+  // A reply to a forwarded WhatsApp message is an answer to the customer, not
+  // an order: it goes back over WhatsApp (src/lib/wa-replies.ts). Anything
+  // else carries on to the order handlers below.
+  bot.on('message', async (ctx, next) => {
+    const msg = ctx.msg;
+    if (ctx.chat.type !== 'private' || !msg.reply_to_message || !ctx.from) return next();
+    const text = msg.text ?? null;
+    if (text?.startsWith('/')) return next();
+    let outcome: 'handled' | 'pass';
+    try {
+      outcome = await handleStaffReply({
+        chatId: String(ctx.chat.id),
+        fromTelegramId: String(ctx.from.id),
+        messageId: msg.message_id,
+        replyToMessageId: msg.reply_to_message.message_id,
+        text,
+      });
+    } catch (e) {
+      // Not passed on: a half-handled answer must not also become an order draft.
+      console.error('[wa-replies] reply handler failed', { telegramId: ctx.from.id, error: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    if (outcome === 'pass') return next();
+  });
   bot.on('message:voice', (ctx) => receiveOrderMessage(ctx, 'voice'));
   bot.on('message:text', (ctx) => {
     // Unknown commands and commands for other bots reach this handler too.

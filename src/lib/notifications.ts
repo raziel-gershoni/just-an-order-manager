@@ -1027,6 +1027,27 @@ async function deliverForward(chatId: string, msg: WhatsAppForward, plan: Forwar
 }
 
 /**
+ * A staff answer that went to the customer, copied to the other owners and
+ * managers who got the forward (`chatIds`: the chats holding a copy in this
+ * group), so everyone sees what was said. The owner's copy names who got it.
+ * Returns the copies sent, which are recorded so a reply to one also reaches
+ * the customer.
+ */
+export async function notifyWhatsAppReplied(
+  groupId: number,
+  chatIds: string[],
+  data: { replierName: string; senderLine: string; text: string }
+): Promise<{ chatId: string; messageId: number }[]> {
+  const recipients = (await getRecipientsByRole(groupId, ['manager'])).filter((r) => chatIds.includes(r.chatId));
+  if (recipients.length === 0) return [];
+  const head = `${t('notify.wa_replied').replace('{name}', esc(data.replierName))}\n${data.senderLine}\n\n`;
+  const chunks = splitEscaped(data.text, TG_TEXT_LIMIT - head.length, TG_TEXT_LIMIT);
+  const text = head + chunks[0] + (chunks.length > 1 ? '…' : '');
+  const { delivered } = await sendEach(recipients, () => ({ text }));
+  return delivered.map((d) => ({ chatId: d.chatId, messageId: d.messageId }));
+}
+
+/**
  * Forward a customer's WhatsApp message to the owner and managers of each
  * target group. One recipient failing doesn't stop the others and is logged
  * like any send; when NOBODY got it this throws, so the caller can release its
