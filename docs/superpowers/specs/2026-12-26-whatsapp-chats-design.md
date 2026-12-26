@@ -208,10 +208,13 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 
 - Every send the app makes records Meta's message id: the order messages, the weekly reminder, invitations, staff texts from the app and from Telegram.
 - Meta's status webhook (sent, delivered, read, failed) updates that message.
-  - A status only moves forward, so a late "delivered" never overwrites "read".
+  - Statuses can arrive out of order, and one message can produce both a `delivered` and a `failed` (the customer is logged in on several devices and one of them didn't get it; `delivered` means it reached at least one). So the order is sending < sent < failed < delivered < read, refused is terminal, and a status only moves to a higher one: a late `failed` never overwrites `delivered` or `read`, and a `delivered` or `read` after a `failed` moves the message on and clears its error code (and, for a staff answer, works the waiting mark out again).
   - A status for a message the history doesn't have is ignored with a log line.
-- A failure shows the reason under the message.
-- B's existing "your answer didn't arrive" notice to the Telegram replier stays.
+- **A failure is marked in the chat for whoever opens it.** The bubble keeps its red border and icon, and the line under it says in semibold red what happened, then why: "לא הגיעה ללקוח" when Meta accepted the message and failed to deliver it (a code), "לא נשלחה" when it never went out (refused, or failed with no code). The status icon's label follows the same two cases. The reasons are one client-safe function (`failureReason`) shared by the bubble, the line under the text box and both Telegram notices: 131047 (more than 24 hours since the customer wrote), 131026 (not on WhatsApp, or a very old WhatsApp), 130403 (the bakery's number is blocked), 131049 (WhatsApp limits marketing messages per person), 131050 (marketing messages turned off), anything else "שגיאה {code}".
+- **The writer of a staff text that failed is told once**, wherever they wrote it from:
+  - from Telegram: B's notice under their own message (`handleReplyStatus`), unless the history already has the message as delivered or read; with no history row it behaves as before;
+  - from the app: one Telegram message to the writer only, if they are still an owner or manager of the group, saying their message to the customer didn't reach them, why, quoting the text (escaped, cut to fit Telegram's limit) with the "פתח שיחה" button. It goes out only when that webhook call moved the row to `failed` (so a repeated webhook sends nothing), is recorded as a forward copy (a reply to it continues the chat), and a failure to send it is logged and never makes the webhook answer 500. The history is updated first, then the notices.
+  - not for invitations (their limit failures are common and show in the chat) or automatic messages; nobody else is told, the others see the mark. A notice already sent is not corrected if a `delivered` arrives later.
 
 ### Read ticks for the customer
 

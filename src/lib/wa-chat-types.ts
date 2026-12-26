@@ -151,11 +151,63 @@ export function previewText(content: ChatContent): string {
   }
 }
 
-const STATUS_RANK: Record<ChatStatus, number> = { sending: 0, sent: 1, delivered: 2, read: 3, failed: 4, refused: 5 };
+/**
+ * How far a message got, lowest to highest: a status only ever moves to a
+ * higher rank. A failed status can arrive after the message was in fact
+ * delivered to another of the customer's devices, and `read` implies delivered,
+ * so failed ranks below both: delivered and read win, in either order. Refused
+ * (never accepted by Meta) is terminal. The status update's SQL is built from
+ * this table, so the order exists once.
+ */
+export const STATUS_RANK: Record<ChatStatus, number> = { sending: 0, sent: 1, failed: 2, delivered: 3, read: 4, refused: 5 };
 
-/** How far a message got: a status only ever moves to a higher rank. */
 export function statusRank(s: ChatStatus): number {
   return STATUS_RANK[s];
+}
+
+/** Meta's error codes staff can act on, with what they mean in plain words. */
+const FAILURE_REASONS: Record<number, string> = {
+  131047: 'chats.reason.131047',
+  131026: 'chats.reason.131026',
+  130403: 'chats.reason.130403',
+  131049: 'chats.reason.131049',
+  131050: 'chats.reason.131050',
+};
+
+/** Meta's code for "more than 24 hours since the customer last wrote". */
+export const WINDOW_CLOSED_CODE = 131047;
+
+/**
+ * Why a message did not go, in words staff can use: one function for the chat
+ * bubble, the line under the text box and both Telegram notices. An unknown
+ * code keeps its number so it can still be looked up; null when there is no code.
+ */
+export function failureReason(code: number | null): string | null {
+  if (code === null) return null;
+  const key = FAILURE_REASONS[code];
+  return key ? t(key) : t('chats.reason_other').replace('{code}', String(code));
+}
+
+/**
+ * What became of a bakery message that did not arrive: Meta accepted it and
+ * could not deliver it (failed, with its code), or it never went out (refused,
+ * or failed with no code). Null for a message that did not fail.
+ */
+export function failureKind(status: ChatStatus | null, code: number | null): 'not_delivered' | 'not_sent' | null {
+  if (status === 'refused') return 'not_sent';
+  if (status !== 'failed') return null;
+  return code === null ? 'not_sent' : 'not_delivered';
+}
+
+/** The first words of that case: "did not reach the customer" or "was not sent". */
+export function failureHead(kind: 'not_delivered' | 'not_sent'): string {
+  return t(kind === 'not_delivered' ? 'chats.fail_not_delivered' : 'chats.fail_not_sent');
+}
+
+/** What happened and why, as one line: the head, then the reason when there is one. */
+export function failureLine(kind: 'not_delivered' | 'not_sent', code: number | null): string {
+  const reason = failureReason(code);
+  return reason ? `${failureHead(kind)}: ${reason}` : failureHead(kind);
 }
 
 /**

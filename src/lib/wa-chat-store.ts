@@ -6,7 +6,7 @@ import { last4 } from './whatsapp-inbound';
 // whatsapp.ts, so a value import here would be a runtime cycle.
 import type { InboundItem, InboundStatus } from './whatsapp-inbound';
 import type { ForwardedFile } from './notifications';
-import { statusRank, type ChatContent, type ChatContext, type ChatStatus } from './wa-chat-types';
+import { STATUS_RANK, statusRank, type ChatContent, type ChatContext, type ChatStatus } from './wa-chat-types';
 
 /**
  * The history of every WhatsApp conversation, shown in the app's chats. The
@@ -246,39 +246,90 @@ export async function setInboundFileId(waMessageId: string, tgFileId: string): P
 
 const TICKS: ChatStatus[] = ['sent', 'delivered', 'read', 'failed'];
 
-/** Move an outgoing message's delivery status forward (never back, never off read or refused). Never throws. */
+/** SQL for a status column's rank, written from STATUS_RANK so the order exists once. */
+const statusRankSql = sql`case ${waChatMessages.status} ${sql.join(
+  Object.entries(STATUS_RANK).map(([status, rank]) => sql`when ${sql.raw(`'${status}'`)} then ${sql.raw(String(rank))}`),
+  sql` `
+)} end`;
+
+/** A message that this very call moved to failed: who wrote it and what it said, so its writer can be told. */
+export type FailedNow = {
+  chatId: number;
+  source: 'customer' | 'auto' | 'app' | 'telegram';
+  sentBy: number | null;
+  content: ChatContent;
+  errorCode: number | null;
+};
+
+/**
+ * Move an outgoing message's delivery status forward, in the order of
+ * STATUS_RANK (never back, never off refused): delivered and read win over a
+ * failed that arrives after them, and move a failed message on. Never throws.
+ * Answers with the message when this call moved it to failed (the compare-and-set
+ * below is the only thing that decides that), else null, so a repeated webhook
+ * tells nobody twice.
+ */
 // Not filtered by group: outbound wamids are globally unique and only direction 'out' rows are touched.
-export async function applyStatus(s: InboundStatus): Promise<void> {
+export async function applyStatus(s: InboundStatus): Promise<FailedNow | null> {
   try {
     const next = TICKS.find((x) => x === s.status);
     if (!s.messageId || !next) {
       console.info('[wa-chats] status ignored:', s.status, s.messageId);
-      return;
+      return null;
     }
     const code = next === 'failed' && s.error?.code != null ? Number(s.error.code) : null;
-    const rank = sql`case ${waChatMessages.status}
-      when 'sending' then 0 when 'sent' then 1 when 'delivered' then 2 when 'read' then 3 when 'failed' then 4 else 5 end`;
+    // Moving off failed gives the message its answer back, so the waiting mark is worked out again.
+    let wasFailed = false;
+    if (next === 'delivered' || next === 'read') {
+      const [prev] = await db
+        .select({ status: waChatMessages.status })
+        .from(waChatMessages)
+        .where(and(eq(waChatMessages.waMessageId, s.messageId), eq(waChatMessages.direction, 'out')))
+        .limit(1);
+      wasFailed = prev?.status === 'failed';
+    }
     const rows = await db
       .update(waChatMessages)
       .set({
         status: next,
         updatedAt: sql`now()`,
-        ...(next === 'failed' && code !== null && Number.isFinite(code) ? { errorCode: code } : {}),
+        // Failed keeps Meta's code; any other status is a message that did arrive, so no code.
+        ...(next !== 'failed' ? { errorCode: null } : code !== null && Number.isFinite(code) ? { errorCode: code } : {}),
       })
       .where(
         and(
           eq(waChatMessages.waMessageId, s.messageId),
           eq(waChatMessages.direction, 'out'),
-          sql`${waChatMessages.status} not in ('read', 'refused')`,
-          sql`${statusRank(next)} > ${rank}`
+          sql`${statusRank(next)} > ${statusRankSql}`
         )
       )
-      .returning({ id: waChatMessages.id, chatId: waChatMessages.chatId, answers: sql<boolean>`${waChatMessages.answersThroughId} is not null` });
-    if (rows.length === 0) console.info('[wa-chats] status changed nothing:', s.status, s.messageId);
-    // A staff answer that failed no longer answers: the chat may wait again.
-    if (next === 'failed') for (const r of rows) if (r.answers) await refreshWaiting(r.chatId);
+      .returning({
+        id: waChatMessages.id,
+        chatId: waChatMessages.chatId,
+        answers: sql<boolean>`${waChatMessages.answersThroughId} is not null`,
+        source: waChatMessages.source,
+        sentBy: waChatMessages.sentBy,
+        content: waChatMessages.content,
+        errorCode: waChatMessages.errorCode,
+      });
+    if (rows.length === 0) {
+      console.info('[wa-chats] status changed nothing:', s.status, s.messageId);
+      return null;
+    }
+    // A staff answer that failed no longer answers (the chat may wait again); one that arrived after all answers again.
+    const r = rows[0];
+    if ((next === 'failed' || wasFailed) && r.answers) {
+      try {
+        await refreshWaiting(r.chatId);
+      } catch (err) {
+        // The status is saved; only the waiting mark is stale until the next change. The writer is still told.
+        console.error(`[wa-chats] could not refresh the waiting mark of chat ${r.chatId} after status ${s.status}:`, err);
+      }
+    }
+    return next === 'failed' ? { chatId: r.chatId, source: r.source, sentBy: r.sentBy, content: r.content, errorCode: r.errorCode } : null;
   } catch (err) {
     console.error(`[wa-chats] could not apply status ${s.status} to ${s.messageId}:`, err);
+    return null;
   }
 }
 

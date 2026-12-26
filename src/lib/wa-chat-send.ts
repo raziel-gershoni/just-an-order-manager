@@ -4,7 +4,7 @@ import { waChatMessages, waChats } from '@/db/schema';
 import { findCustomersByPhone } from './customer-phones';
 import { notifyWhatsAppReplied, staffChatIds, waSenderLine } from './notifications';
 import { sendWhatsAppText } from './whatsapp';
-import { recordForwardCopies } from './wa-forward-copies';
+import { recordForwardCopies, type ForwardCopy } from './wa-forward-copies';
 import { last4 } from './whatsapp-inbound';
 import { CHAT_TEXT_MAX } from './wa-chat-types';
 
@@ -55,6 +55,38 @@ export async function sendChatText(
   return { ok: true };
 }
 
+/** The chat's latest customer message, which a Telegram copy of a staff text hangs on so a reply to it goes to the same customer. */
+export async function latestCustomerWamid(chatId: number): Promise<string | null> {
+  const [latest] = await db
+    .select({ wamid: waChatMessages.waMessageId })
+    .from(waChatMessages)
+    .where(and(eq(waChatMessages.chatId, chatId), eq(waChatMessages.direction, 'in'), sql`${waChatMessages.waMessageId} is not null`))
+    .orderBy(desc(waChatMessages.id))
+    .limit(1);
+  return latest?.wamid ?? null;
+}
+
+/** Who the chat's customer is, named as the forwards name them (the customers saved under the number, else the WhatsApp name and number). */
+export async function customerOfChat(
+  chat: { profileName: string | null; bsuid: string | null },
+  phone: string,
+  groupId: number
+): Promise<{ senderLine: string; customerId: number | null }> {
+  const customers = (await findCustomersByPhone(phone)).filter((c) => c.groupId === groupId).map((c) => ({ id: c.id, name: c.name }));
+  return {
+    senderLine: waSenderLine({ phone, bsuid: chat.bsuid, name: chat.profileName }, customers),
+    customerId: customers.length === 1 ? customers[0].id : null,
+  };
+}
+
+/** The forward-copy rows of Telegram messages that carry a staff answer or its failure: one shape, so a reply to any of them reaches the customer. */
+export function forwardCopyRows(
+  delivered: { chatId: string; messageId: number }[],
+  base: { groupId: number; inboundMessageId: string; waPhone: string; customerId: number | null; senderLine: string }
+): ForwardCopy[] {
+  return delivered.map((d) => ({ chatId: d.chatId, messageId: d.messageId, ...base }));
+}
+
 /**
  * The copies are recorded under the chat's latest customer message, so a reply
  * to one in Telegram goes to the same customer. A chat with no customer
@@ -67,28 +99,12 @@ async function copyToStaff(
   user: { id: number; name: string; telegramId: string },
   text: string
 ): Promise<void> {
-  const [latest] = await db
-    .select({ wamid: waChatMessages.waMessageId })
-    .from(waChatMessages)
-    .where(and(eq(waChatMessages.chatId, chat.id), eq(waChatMessages.direction, 'in'), sql`${waChatMessages.waMessageId} is not null`))
-    .orderBy(desc(waChatMessages.id))
-    .limit(1);
-  if (!latest?.wamid) return;
+  const inboundMessageId = await latestCustomerWamid(chat.id);
+  if (!inboundMessageId) return;
   const others = (await staffChatIds(groupId)).filter((c) => c !== user.telegramId);
   if (others.length === 0) return;
 
-  const customers = (await findCustomersByPhone(phone)).filter((c) => c.groupId === groupId).map((c) => ({ id: c.id, name: c.name }));
-  const senderLine = waSenderLine({ phone, bsuid: chat.bsuid, name: chat.profileName }, customers);
+  const { senderLine, customerId } = await customerOfChat(chat, phone, groupId);
   const delivered = await notifyWhatsAppReplied(groupId, others, { replierName: user.name, senderLine, text });
-  await recordForwardCopies(
-    delivered.map((d) => ({
-      chatId: d.chatId,
-      messageId: d.messageId,
-      groupId,
-      inboundMessageId: latest.wamid!,
-      waPhone: phone,
-      customerId: customers.length === 1 ? customers[0].id : null,
-      senderLine,
-    }))
-  );
+  await recordForwardCopies(forwardCopyRows(delivered, { groupId, inboundMessageId, waPhone: phone, customerId, senderLine }));
 }

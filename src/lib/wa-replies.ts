@@ -1,21 +1,24 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { GrammyError } from 'grammy';
 import { db } from '@/db';
-import { groupMembers, users, waReplies } from '@/db/schema';
+import { groupMembers, users, waChatMessages, waReplies } from '@/db/schema';
 import { getBot } from './bot';
 import { t } from './i18n';
 import { notifyWhatsAppReplied } from './notifications';
 import { sendWhatsAppText } from './whatsapp';
 import { findForwardCopy, forwardCopyChats, recordForwardCopies, type ForwardCopy } from './wa-forward-copies';
+import { failureKind, failureLine, failureReason, WINDOW_CLOSED_CODE } from './wa-chat-types';
 import { last4, type InboundStatus } from './whatsapp-inbound';
 
-/** Meta's answer when the 24 hours since the customer's last message are over. */
-const WINDOW_CLOSED = 131047;
-
+/** Why a reply was refused, as the replier is told: Meta's reason, and past the 24 hours what can be sent instead. */
 function refusalText(code: number | null): string {
-  if (code === WINDOW_CLOSED) return t('wa.reply_window_closed');
-  if (code === null) return t('wa.reply_not_sent');
-  return t('wa.reply_failed').replace('{code}', String(code));
+  const reason = failureReason(code);
+  return reason === null ? t('wa.reply_not_sent') : withInviteHint(code, t('wa.reply_not_sent_why').replace('{reason}', reason));
+}
+
+/** Past the 24 hours only a ready-made message can go out: the replier is told what to do now. */
+function withInviteHint(code: number | null, text: string): string {
+  return code === WINDOW_CLOSED_CODE ? `${text}. ${t('wa.reply_hint_invite')}` : text;
 }
 
 /** A short answer to staff, under the message it is about; its id, or null when it failed (logged). */
@@ -169,12 +172,25 @@ export async function handleStaffReply(input: {
 
 /**
  * Meta accepted a reply but could not deliver it (the failed status comes
- * later, by webhook): the replier is told once, under their message. Statuses
- * of other sends match no row. Never throws, so the webhook answers as before.
+ * later, by webhook): the replier is told once, under their message, unless the
+ * chat's history already has the message as delivered or read (WhatsApp may
+ * report both for one message, and delivered wins). A message the history has
+ * no row for (a failed record, or a status that came before it) is told as
+ * ever. Statuses of other sends match no row. Never throws, so the webhook
+ * answers as before.
  */
 export async function handleReplyStatus(status: InboundStatus): Promise<void> {
   if (status.status !== 'failed' || !status.messageId) return;
   try {
+    const [stored] = await db
+      .select({ status: waChatMessages.status })
+      .from(waChatMessages)
+      .where(and(eq(waChatMessages.waMessageId, status.messageId), eq(waChatMessages.direction, 'out')))
+      .limit(1);
+    if (stored?.status === 'delivered' || stored?.status === 'read') {
+      console.info('[wa-replies] failed status after the message was delivered, replier not told', status.messageId, stored.status);
+      return;
+    }
     const raw = status.error?.code;
     const parsed = raw === null || raw === undefined ? NaN : Number(raw);
     const code = Number.isFinite(parsed) ? parsed : null;
@@ -185,7 +201,7 @@ export async function handleReplyStatus(status: InboundStatus): Promise<void> {
       .returning({ chatId: waReplies.chatId, tgMessageId: waReplies.tgMessageId });
     if (!row) return;
     console.warn('[wa-replies] Meta could not deliver a reply', { wamid: status.messageId, chatId: row.chatId, code });
-    await notice(row.chatId, row.tgMessageId, refusalText(code));
+    await notice(row.chatId, row.tgMessageId, withInviteHint(code, failureLine(failureKind('failed', code) ?? 'not_sent', code)));
   } catch (err) {
     console.error('[wa-replies] handling a failed status failed', status.messageId, err);
   }

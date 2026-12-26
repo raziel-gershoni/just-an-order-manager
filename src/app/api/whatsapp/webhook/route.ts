@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkWhatsAppSignature, isValidVerifyToken } from '@/lib/whatsapp-signature';
 import { parseMessagesValue, parseStatusesValue, parseErrorsValue, last4 } from '@/lib/whatsapp-inbound';
 import { handleReplyStatus } from '@/lib/wa-replies';
+import { tellWriterAnswerFailed } from '@/lib/wa-failures';
 import { applyStatus } from '@/lib/wa-chat-store';
 import { handleInboundMessage } from '@/lib/whatsapp-inbound-handler';
 
@@ -85,15 +86,17 @@ export async function POST(req: NextRequest) {
 
       for (const s of parseStatusesValue(value)) {
         const line = { account: accountId, messageId: s.messageId, status: s.status, to: last4(s.recipient) };
+        if (s.status === 'failed') console.error('[wa-webhook] status failed', line, s.error);
+        else console.info('[wa-webhook] status', line);
+        // Every status moves the chat history's ticks first (never throws); only a failed that
+        // moved a message tells its writer, so a failed after delivered says nothing.
+        const failedNow = await applyStatus(s);
         if (s.status === 'failed') {
-          console.error('[wa-webhook] status failed', line, s.error);
-          // A staff answer that never arrived: its writer is told (never throws).
+          // A Telegram reply that never arrived: its writer is told under their message (never throws).
           await handleReplyStatus(s);
-        } else {
-          console.info('[wa-webhook] status', line);
+          // An app answer that never arrived: its writer is told on Telegram (never throws).
+          await tellWriterAnswerFailed(failedNow, s.messageId ?? '');
         }
-        // Every status moves the chat history's ticks (never throws).
-        await applyStatus(s);
       }
       for (const e of parseErrorsValue(value)) {
         console.error('[wa-webhook] webhook error', { account: accountId, ...e });

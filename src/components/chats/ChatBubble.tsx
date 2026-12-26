@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { openExternal } from '@/lib/phone-links';
 import type { ChatContent, ChatMessageView } from '@/lib/wa-chat-types';
-import { clockTime, failureText, isNumericParam, locationUrl, signature, templateLabel } from '@/lib/wa-chat-view';
+import { clockTime, failureParts, isNumericParam, locationUrl, signature, templateLabel, tickLabel } from '@/lib/wa-chat-view';
 
 type MediaContent = Extract<ChatContent, { kind: 'media' }>;
 
@@ -13,13 +13,7 @@ const TEXT = 'whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15p
 function Ticks({ m }: { m: ChatMessageView }) {
   const s = m.status;
   if (s === null) return null;
-  const label = t(
-    s === 'sending' ? 'chats.status_sending'
-      : s === 'sent' ? 'chats.status_sent'
-      : s === 'delivered' ? 'chats.status_delivered'
-      : s === 'read' ? 'chats.status_read'
-      : 'chats.status_failed'
-  );
+  const label = tickLabel(s, m.errorCode);
   const cls = 'h-3.5 w-3.5 shrink-0';
   const icon =
     s === 'sending' ? <Clock className={cls} />
@@ -132,8 +126,8 @@ export function ChatBubble({
   }
   const mine = m.direction === 'out';
   const auto = m.source === 'auto';
-  const failed = m.status === 'failed' || m.status === 'refused';
-  const reason = failureText(m);
+  const failure = failureParts(m);
+  const failed = failure !== null;
   const sig = signature(m);
   const reaction = m.content.kind === 'reaction';
   return (
@@ -158,10 +152,14 @@ export function ChatBubble({
           {mine && <Ticks m={m} />}
         </div>
       </div>
-      {reason && (
-        <p role="alert" className="mt-1 flex max-w-[85%] items-start gap-1 text-xs text-destructive">
-          <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
-          <span>{reason}</span>
+      {failure && (
+        // The mark for someone who just opened the chat: what happened in the first words, then why.
+        <p role="alert" className="mt-1 flex max-w-[85%] items-start gap-1.5 text-[13px] leading-snug text-destructive">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            <span className="font-semibold">{failure.head}</span>
+            {failure.reason && <>{': '}{failure.reason}</>}
+          </span>
         </p>
       )}
       {seen && <p className="mt-1 text-[11px] text-muted-foreground">{seen}</p>}

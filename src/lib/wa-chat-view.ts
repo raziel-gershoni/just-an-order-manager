@@ -1,7 +1,10 @@
 import { addDaysStr, israelDateStr } from './date-utils';
 import { t } from './i18n';
 import type { GroupRole } from '@/hooks/useGroup';
-import { CHAT_TEXT_MAX, displayNumber, templateLabel, type ChatHeader, type ChatMessageView, type MediaKind } from './wa-chat-types';
+import {
+  CHAT_TEXT_MAX, WINDOW_CLOSED_CODE, displayNumber, failureHead, failureKind, failureLine, failureReason, templateLabel,
+  type ChatHeader, type ChatMessageView, type ChatStatus, type MediaKind,
+} from './wa-chat-types';
 
 // Client-safe decisions of the chat screen, kept out of the components so they
 // are tested on their own (Hebrew wording, Israel time, what to show when).
@@ -151,12 +154,6 @@ export function mediaView(i: {
   return i.fetch.state;
 }
 
-/** Why a bakery message did not go out, in the words used under the box (one function, so both say the same); null for a message that did. */
-export function failureText(m: ChatMessageView): string | null {
-  if (m.status !== 'failed' && m.status !== 'refused') return null;
-  return sendFailureText({ ok: false, reason: 'refused', code: m.errorCode });
-}
-
 /** What an invitation did, from the send route's answer for one number. */
 export function inviteResultText(r: { sent: number; failed: number; skippedOptOut: number; skippedNoPhone?: number }): string {
   if (r.sent > 0) return t('chats.invite_sent');
@@ -198,10 +195,39 @@ export function sendFailureText(a: Extract<SendAnswer, { ok: false }>): string {
       return t('chats.err_empty');
     case 'too_long':
       return t('chats.err_too_long');
-    case 'refused':
-      return a.code === 131047 ? t('chats.err_window_closed') : a.code != null ? t('chats.err_refused').replace('{code}', String(a.code)) : t('chats.err_not_sent');
+    case 'refused': {
+      const code = a.code ?? null;
+      const reason = failureReason(code);
+      if (reason === null) return t('chats.err_not_sent');
+      const text = t('chats.err_not_sent_why').replace('{reason}', reason);
+      // Past the 24 hours only an invitation can go out: say what to do now.
+      return code === WINDOW_CLOSED_CODE ? `${text}. ${t('chats.hint_invite_only')}` : text;
+    }
     default:
       return t('chats.err_not_sent');
+  }
+}
+
+/** Why a bakery message did not arrive, in two parts so the screen can set the first words apart; null for a message that did. */
+export function failureParts(m: ChatMessageView): { head: string; reason: string | null } | null {
+  const kind = failureKind(m.status, m.errorCode);
+  return kind ? { head: failureHead(kind), reason: failureReason(m.errorCode) } : null;
+}
+
+/** The same, as one line. */
+export function failureText(m: ChatMessageView): string | null {
+  const kind = failureKind(m.status, m.errorCode);
+  return kind ? failureLine(kind, m.errorCode) : null;
+}
+
+/** The label of a message's status icon; a failed one says which of the two cases it is. */
+export function tickLabel(status: ChatStatus, code: number | null): string {
+  switch (status) {
+    case 'sending': return t('chats.status_sending');
+    case 'sent': return t('chats.status_sent');
+    case 'delivered': return t('chats.status_delivered');
+    case 'read': return t('chats.status_read');
+    default: return t(failureKind(status, code) === 'not_delivered' ? 'chats.status_failed_late' : 'chats.status_failed');
   }
 }
 

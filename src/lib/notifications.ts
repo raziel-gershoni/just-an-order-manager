@@ -918,11 +918,22 @@ interface ForwardPlan {
   tail?: string;
 }
 
+/** The button every WhatsApp message to staff carries: opens the chat inside the app. */
+function openChatKeyboard(chatId: number): InlineKeyboard {
+  return new InlineKeyboard().webApp(t('notify.wa_open_chat'), `${siteBaseUrl()}/miniapp/chats/${chatId}`);
+}
+
+/** A head and the text under it, the text cut (with …) so the whole fits in one Telegram message. */
+function headWithText(head: string, text: string): string {
+  const chunks = splitEscaped(text, TG_TEXT_LIMIT - head.length, TG_TEXT_LIMIT);
+  return head + chunks[0] + (chunks.length > 1 ? '…' : '');
+}
+
 function planForward(msg: WhatsAppForward, target: WhatsAppForwardTarget): ForwardPlan {
   const head = `<b>💬 ${t('notify.wa_message')}</b>\n${waSenderLine(msg.sender, target.customers)}`;
   const { lead, text } = describeContent(msg.content, msg.file);
   const info = lead.join('\n');
-  const keyboard = new InlineKeyboard().webApp(t('notify.wa_open_chat'), `${siteBaseUrl()}/miniapp/chats/${target.chatId}`);
+  const keyboard = openChatKeyboard(target.chatId);
   if (target.customers.length === 1) {
     keyboard.row().webApp(t('notify.wa_open_customer'), `${siteBaseUrl()}/miniapp/customers/${target.customers[0].id}`);
   }
@@ -1069,9 +1080,31 @@ export async function notifyWhatsAppReplied(
   const recipients = (await getRecipientsByRole(groupId, ['manager'])).filter((r) => chatIds.includes(r.chatId));
   if (recipients.length === 0) return [];
   const head = `${t('notify.wa_replied').replace('{name}', esc(data.replierName))}\n${data.senderLine}\n\n`;
-  const chunks = splitEscaped(data.text, TG_TEXT_LIMIT - head.length, TG_TEXT_LIMIT);
-  const text = head + chunks[0] + (chunks.length > 1 ? '…' : '');
+  const text = headWithText(head, data.text);
   const { delivered } = await sendEach(recipients, () => ({ text }));
+  return delivered.map((d) => ({ chatId: d.chatId, messageId: d.messageId }));
+}
+
+/**
+ * Tells whoever wrote an answer from the app that WhatsApp accepted it and then
+ * could not deliver it (or never took it): the customer, why, their text, and
+ * the button to the chat. Only to them, and only while they are still an owner
+ * or manager of the group. Returns the message sent, which is recorded so a
+ * reply to it also reaches the customer.
+ */
+export async function notifyWhatsAppAnswerFailed(
+  groupId: number,
+  writerTelegramId: string,
+  data: { chatId: number; senderLine: string; text: string; what: string; reason: string | null }
+): Promise<{ chatId: string; messageId: number }[]> {
+  const recipients = (await getRecipientsByRole(groupId, ['manager'])).filter((r) => r.chatId === writerTelegramId);
+  if (recipients.length === 0) return [];
+  const head =
+    `${t('notify.wa_answer_failed').replace('{what}', esc(data.what))}\n${data.senderLine}\n` +
+    (data.reason ? `<b>${t('notify.wa_reason')}:</b> ${esc(data.reason)}\n` : '') +
+    '\n';
+  const text = headWithText(head, data.text);
+  const { delivered } = await sendEach(recipients, () => ({ text, replyMarkup: openChatKeyboard(data.chatId) }));
   return delivered.map((d) => ({ chatId: d.chatId, messageId: d.messageId }));
 }
 
