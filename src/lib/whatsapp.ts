@@ -133,6 +133,52 @@ export async function sendWhatsAppTemplate(
   }
 }
 
+/** What became of a free-text send: Meta's id once accepted, or its error code. */
+export type WhatsAppTextResult =
+  | { ok: true; messageId: string | null }
+  | { ok: false; code: number | null; error: string };
+
+/**
+ * A plain text message, for a staff answer to a customer (src/lib/wa-replies.ts).
+ * WhatsApp takes free text only within 24 hours of the customer's last
+ * message; past that Meta refuses it with 131047, here or later in a failed
+ * delivery status. A network failure is reported as a failure with no code:
+ * the text may have gone out anyway, so it is never retried here.
+ */
+export async function sendWhatsAppText(to: string, text: string): Promise<WhatsAppTextResult> {
+  if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID) {
+    console.error('[whatsapp] text send skipped: WHATSAPP_TOKEN or WHATSAPP_PHONE_ID is not set');
+    return { ok: false, code: null, error: 'not configured' };
+  }
+  if (!outboundAllowed()) {
+    logSuppressed('WhatsApp text');
+    return { ok: false, code: null, error: 'outbound disabled' };
+  }
+  const normalized = normalizePhoneNumber(to);
+  if (!normalized) {
+    console.error('WhatsApp text skipped — unrecognized phone number:', JSON.stringify(to));
+    return { ok: false, code: null, error: 'unrecognized phone number' };
+  }
+  const body = JSON.stringify({
+    messaging_product: 'whatsapp',
+    to: normalized,
+    type: 'text',
+    text: { body: text, preview_url: false },
+  });
+  try {
+    const res = await postToMeta('messages', body);
+    if (!res.ok) {
+      console.error('WhatsApp text refused:', normalized, res.error);
+      return { ok: false, code: graphErrorCode(res.error), error: res.error };
+    }
+    console.log('WhatsApp text sent:', normalized, res.messageId ?? '(no message id)');
+    return { ok: true, messageId: res.messageId };
+  } catch (err) {
+    console.error('WhatsApp text send error:', err);
+    return { ok: false, code: null, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /**
  * A failed media lookup or download; `status` is Meta's HTTP status, null when
  * it never answered; `code` is the Graph error code in its body, when it gave one.
