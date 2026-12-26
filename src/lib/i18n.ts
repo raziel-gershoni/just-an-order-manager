@@ -1079,6 +1079,13 @@ const translations: Record<string, string> = {
   'chats.preview_reaction': 'תגובה',
   'chats.preview_no_answer': 'לא נדרשת תשובה',
   'chats.preview_other': 'הודעה מסוג שלא נתמך',
+  'chats.err_bad_number': 'המספר אינו תקין. אפשר להקליד מספר ישראלי, או מספר מחו״ל שמתחיל ב־+ וקידומת המדינה',
+  'chats.err_hidden_number': 'המספר של הלקוח מוסתר, אי אפשר לכתוב לו מכאן',
+  'chats.err_too_long': 'ההודעה ארוכה מדי: עד 4096 תווים',
+  'chats.err_window_closed': 'עברו יותר מ־24 שעות מההודעה האחרונה של הלקוח. עכשיו אפשר לשלוח רק הזמנה',
+  'chats.err_refused': 'ההודעה לא נשלחה (שגיאה {code})',
+  'chats.err_not_sent': 'ההודעה לא נשלחה',
+  'chats.file_too_big': 'הקובץ גדול מדי להצגה כאן',
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ignored (Hebrew only), kept so every t(key, lang) call stays valid

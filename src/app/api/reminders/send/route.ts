@@ -5,6 +5,8 @@ import { eq, and, asc, inArray } from 'drizzle-orm';
 import { z } from 'zod/v4';
 import { sendWhatsAppTemplate } from '@/lib/whatsapp';
 import { inviteTemplate } from '@/lib/customer-whatsapp';
+import { findCustomersByPhone } from '@/lib/customer-phones';
+import { parseChatNumber } from '@/lib/wa-chat-types';
 
 /** Invitations in flight at once. */
 const SEND_BATCH = 10;
@@ -14,9 +16,11 @@ const sendSchema = z
     occasion: z.enum(['week_start', 'shabbat']),
     customerIds: z.array(z.number().int().positive()).optional(),
     phoneId: z.number().int().positive().optional(),
+    /** A number typed in the app, saved or not (an invitation from a chat). */
+    phone: z.string().min(1).max(60).optional(),
   })
-  .refine((d) => d.phoneId != null || (d.customerIds && d.customerIds.length > 0), {
-    message: 'Provide phoneId or customerIds',
+  .refine((d) => [d.phoneId != null, (d.customerIds?.length ?? 0) > 0, d.phone != null].filter(Boolean).length === 1, {
+    message: 'Provide exactly one of phoneId, customerIds or phone',
   });
 
 /**
@@ -41,9 +45,10 @@ export const POST = withGroup(async (request, auth, groupId) => {
   const template = inviteTemplate(occasion);
 
   // Resolve the target phones, grouped by customer.
+  // customerId and phoneId are null for a number that is not saved (nothing to log against).
   type Target = {
-    customerId: number;
-    phoneId: number;
+    customerId: number | null;
+    phoneId: number | null;
     phone: string;
   };
   let targets: Target[] = [];
@@ -52,7 +57,17 @@ export const POST = withGroup(async (request, auth, groupId) => {
   // produce no send target and would otherwise vanish with no sent/failed count.
   let skippedNoPhone = 0;
 
-  if (parsed.data.phoneId != null) {
+  if (parsed.data.phone != null) {
+    // The number as typed goes to the sender, which reads it the same way.
+    if (!parseChatNumber(parsed.data.phone)) {
+      return Response.json({ error: 'Not a phone number', code: 'bad_number' }, { status: 400 });
+    }
+    const matches = (await findCustomersByPhone(parsed.data.phone)).filter((c) => c.groupId === groupId);
+    const rows = matches.flatMap((c) => c.phones.map((p) => ({ customerId: c.id, phoneId: p.id, hasWhatsapp: p.hasWhatsapp })));
+    if (matches.some((c) => c.reminderOptOut)) skippedOptOut = 1;
+    else if (rows.some((r) => !r.hasWhatsapp)) skippedNoPhone = 1;
+    else targets = [{ customerId: rows[0]?.customerId ?? null, phoneId: rows[0]?.phoneId ?? null, phone: parsed.data.phone }];
+  } else if (parsed.data.phoneId != null) {
     const [row] = await db
       .select({
         phoneId: customerPhones.id,
@@ -119,13 +134,16 @@ export const POST = withGroup(async (request, auth, groupId) => {
       chat: { groupId, source: 'app', sentBy: auth.dbUser.id },
     });
     // The log keeps the occasion; template_id is for the old rotated templates only.
-    await db.insert(reminderSends).values({
-      groupId,
-      customerId: tgt.customerId,
-      phoneId: tgt.phoneId,
-      occasion,
-      status: ok ? 'sent' : 'failed',
-    });
+    // A number nobody saved has no customer to log against (its chat keeps the message).
+    if (tgt.customerId !== null && tgt.phoneId !== null) {
+      await db.insert(reminderSends).values({
+        groupId,
+        customerId: tgt.customerId,
+        phoneId: tgt.phoneId,
+        occasion,
+        status: ok ? 'sent' : 'failed',
+      });
+    }
     if (ok) sent += 1;
     else failed += 1;
   };

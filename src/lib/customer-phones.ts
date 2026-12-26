@@ -91,7 +91,7 @@ export async function getNotifiablePhones(customerId: number): Promise<string[]>
  */
 export async function findCustomersByPhone(
   phone: string
-): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean }[]> {
+): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }[]> {
   const wanted = normalizePhoneNumber(phone);
   if (!wanted) return [];
   const rows = await db
@@ -101,6 +101,8 @@ export async function findCustomersByPhone(
       groupId: customers.groupId,
       reminderOptOut: customers.reminderOptOut,
       phone: customerPhones.phone,
+      phoneId: customerPhones.id,
+      hasWhatsapp: customerPhones.hasWhatsapp,
     })
     .from(customerPhones)
     .innerJoin(customers, eq(customers.id, customerPhones.customerId))
@@ -110,13 +112,15 @@ export async function findCustomersByPhone(
         sql`regexp_replace(${customerPhones.phone}, '\\D', '', 'g') like ${'%' + wanted.slice(-9)}`
       )
     )
-    .orderBy(asc(customers.id));
-  const seen = new Set<number>();
-  const matches: { id: number; name: string; groupId: number; reminderOptOut: boolean }[] = [];
+    .orderBy(asc(customers.id), asc(customerPhones.id));
+  // One entry per customer, with the number rows of theirs that matched.
+  const byId = new Map<number, { id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }>();
   for (const r of rows) {
-    if (seen.has(r.id) || normalizePhoneNumber(r.phone) !== wanted) continue;
-    seen.add(r.id);
-    matches.push({ id: r.id, name: r.name, groupId: r.groupId, reminderOptOut: r.reminderOptOut });
+    if (normalizePhoneNumber(r.phone) !== wanted) continue;
+    const entry = byId.get(r.id) ?? { id: r.id, name: r.name, groupId: r.groupId, reminderOptOut: r.reminderOptOut, phones: [] };
+    entry.phones.push({ id: r.phoneId, hasWhatsapp: r.hasWhatsapp });
+    byId.set(r.id, entry);
   }
+  const matches = [...byId.values()];
   return matches;
 }

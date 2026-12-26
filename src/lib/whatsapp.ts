@@ -1,7 +1,7 @@
 import { normalizePhoneNumber } from './phone-links';
 import { outboundAllowed, logSuppressed } from './outbound';
 import { recordOutbound } from './wa-chat-store';
-import type { ChatContext } from './wa-chat-types';
+import { parseChatNumber, type ChatContext } from './wa-chat-types';
 
 export { normalizePhoneNumber };
 
@@ -71,7 +71,8 @@ export async function sendWhatsAppTemplate(
     return false;
   }
 
-  const normalized = normalizePhoneNumber(to);
+  // An Israeli number in any spelling, or an international one that says its country (+...).
+  const normalized = parseChatNumber(to);
   if (!normalized) {
     // Was silent before — a malformed/invisible-char number just returned false
     // with no trace. JSON.stringify surfaces any hidden bidi marks in the log.

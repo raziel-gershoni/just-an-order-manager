@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { normalizePhoneNumber } from './phone-links';
 
 // Types of the WhatsApp conversations feature. Client-safe: no server imports,
 // because the chat screens import these too.
@@ -127,4 +128,18 @@ const STATUS_RANK: Record<ChatStatus, number> = { sending: 0, sent: 1, delivered
 /** How far a message got: a status only ever moves to a higher rank. */
 export function statusRank(s: ChatStatus): number {
   return STATUS_RANK[s];
+}
+
+/**
+ * A number staff typed or pasted, as the digits WhatsApp takes (no +): an
+ * Israeli number in any spelling, else an international one that says its
+ * country (+ or 00 first, 8 to 15 digits). Bare digits that are not an Israeli
+ * number are refused: the country is never guessed. Null when it is neither.
+ */
+export function parseChatNumber(input: string): string | null {
+  const israeli = normalizePhoneNumber(input);
+  if (israeli) return israeli;
+  const stripped = input.replace(/[\s\-\u200B-\u200F\u2066-\u2069\u202A-\u202E\uFEFF]/g, '');
+  const international = stripped.startsWith('00') ? `+${stripped.slice(2)}` : stripped;
+  return /^\+[1-9]\d{7,14}$/.test(international) ? international.slice(1) : null;
 }

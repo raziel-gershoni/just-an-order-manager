@@ -6,7 +6,7 @@
  * copy (src/lib/kitchen-sheet.ts) is marked stale from here.
  */
 
-// Chat tables (src/lib/wa-chats.ts): a message in or out, a read mark or a
+// Chat tables (src/lib/wa-chat-store.ts): a message in or out, a read mark or a
 // typing dot is written many times a minute and nothing on the kitchen screen
 // shows it, so these writes must not mark its saved copy stale.
 const QUIET_TABLES = ['wa_chats', 'wa_chat_messages', 'wa_chat_views'];

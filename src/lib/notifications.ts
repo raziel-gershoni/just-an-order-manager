@@ -70,6 +70,11 @@ async function getRecipientsByRole(
     .map((m) => ({ chatId: m.telegramId, language: m.language, name: m.name, isOwner: m.role === 'owner' }));
 }
 
+/** The Telegram chat ids of a group's owners and managers, in user-id order. */
+export async function staffChatIds(groupId: number): Promise<string[]> {
+  return (await getRecipientsByRole(groupId, ['manager'])).map((r) => r.chatId);
+}
+
 type SentMessage = { chatId: string; messageId: number; language: Lang };
 
 /** Send each recipient its message, logging every one that fails. */
@@ -844,7 +849,8 @@ function splitEscaped(raw: string, firstLimit: number, restLimit: number): strin
   return chunks;
 }
 
-function senderLine(sender: InboundItem['sender'], customers: WhatsAppForwardTarget['customers']): string {
+/** The "who" line of a forwarded or copied WhatsApp message: the customers' names, else the WhatsApp name and number. */
+export function waSenderLine(sender: InboundItem['sender'], customers: { id: number; name: string }[]): string {
   if (customers.length > 0) {
     return `<b>${t('notify.customer')}:</b> ${customers.map((c) => esc(c.name)).join(' / ')}`;
   }
@@ -913,7 +919,7 @@ interface ForwardPlan {
 }
 
 function planForward(msg: WhatsAppForward, target: WhatsAppForwardTarget): ForwardPlan {
-  const head = `<b>💬 ${t('notify.wa_message')}</b>\n${senderLine(msg.sender, target.customers)}`;
+  const head = `<b>💬 ${t('notify.wa_message')}</b>\n${waSenderLine(msg.sender, target.customers)}`;
   const { lead, text } = describeContent(msg.content, msg.file);
   const info = lead.join('\n');
   const keyboard = new InlineKeyboard().webApp(t('notify.wa_open_chat'), `${siteBaseUrl()}/miniapp/chats/${target.chatId}`);
@@ -949,13 +955,6 @@ function fileName(media: MediaKind, filename: string | null, mimeType: string | 
 }
 
 /**
- * The file itself, as Telegram's matching kind. A sticker goes as a document:
- * sendSticker takes only the strict 512 px formats and refuses the animated
- * ones. When Telegram refuses a photo, video or audio (dimensions, codec) the
- * file is re-sent as a document rather than lost: nobody can open this number
- * in a WhatsApp app to fetch it from there.
- */
-/**
  * The message id of a sent file message and the file reference Telegram gave it
  * (the chat keeps it to show the file later): the largest size of a photo,
  * else the video, voice, audio or document.
@@ -966,6 +965,13 @@ function sentFile(m: Message): { messageId: number; fileId: string | null } {
   return { messageId: m.message_id, fileId };
 }
 
+/**
+ * The file itself, as Telegram's matching kind. A sticker goes as a document:
+ * sendSticker takes only the strict 512 px formats and refuses the animated
+ * ones. When Telegram refuses a photo, video or audio (dimensions, codec) the
+ * file is re-sent as a document rather than lost: nobody can open this number
+ * in a WhatsApp app to fetch it from there.
+ */
 async function sendForwardedFile(
   chatId: string,
   content: Extract<InboundContent, { kind: 'media' }>,
@@ -1093,7 +1099,7 @@ export async function notifyWhatsAppMessage(
       inboundMessageId: msg.messageId,
       waPhone: msg.sender.phone,
       customerId: target.customers.length === 1 ? target.customers[0].id : null,
-      senderLine: senderLine(msg.sender, target.customers),
+      senderLine: waSenderLine(msg.sender, target.customers),
     };
     const jobs = recipients.map((r) => ({ chatId: r.chatId, name: r.name, plan, lang: r.language, isOwner: r.isOwner, copy: { ...copy, chatId: r.chatId } }));
     groups.push({ others: jobs.filter((j) => !j.isOwner), owners: jobs.filter((j) => j.isOwner) });
