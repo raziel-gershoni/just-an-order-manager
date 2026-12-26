@@ -1146,8 +1146,6 @@ const translations: Record<string, string> = {
   'chats.status_sent': 'נשלחה',
   'chats.status_delivered': 'הגיעה',
   'chats.status_read': 'נקראה',
-  'chats.status_failed': 'לא נשלחה',
-  'chats.status_failed_late': 'לא הגיעה',
   'chats.tpl.order_received_v3': 'ההזמנה התקבלה',
   'chats.tpl.order_received_v2': 'ההזמנה התקבלה',
   'chats.tpl.order_ready_pickup_v2': 'ההזמנה מוכנה לאיסוף',

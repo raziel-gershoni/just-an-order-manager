@@ -220,14 +220,13 @@ export function failureText(m: ChatMessageView): string | null {
   return kind ? failureLine(kind, m.errorCode) : null;
 }
 
-/** The label of a message's status icon; a failed one says which of the two cases it is. */
-export function tickLabel(status: ChatStatus, code: number | null): string {
+/** The label of a message's tick. A failed or refused message has no label: the line under its bubble says it. */
+export function tickLabel(status: Exclude<ChatStatus, 'failed' | 'refused'>): string {
   switch (status) {
     case 'sending': return t('chats.status_sending');
     case 'sent': return t('chats.status_sent');
     case 'delivered': return t('chats.status_delivered');
     case 'read': return t('chats.status_read');
-    default: return t(failureKind(status, code) === 'not_delivered' ? 'chats.status_failed_late' : 'chats.status_failed');
   }
 }
 

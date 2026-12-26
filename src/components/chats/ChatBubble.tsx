@@ -13,17 +13,17 @@ const TEXT = 'whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15p
 function Ticks({ m }: { m: ChatMessageView }) {
   const s = m.status;
   if (s === null) return null;
-  const label = tickLabel(s, m.errorCode);
   const cls = 'h-3.5 w-3.5 shrink-0';
+  // A failed message's line under the bubble says the same in words, so a screen reader reads it once, there.
+  if (s === 'failed' || s === 'refused') {
+    return <span aria-hidden="true" className="inline-flex"><CircleAlert className={cn(cls, 'text-destructive')} /></span>;
+  }
   const icon =
     s === 'sending' ? <Clock className={cls} />
       : s === 'sent' ? <Check className={cls} />
       : s === 'delivered' ? <CheckCheck className={cls} />
-      : s === 'read' ? <CheckCheck className={cn(cls, 'text-primary')} />
-      : <CircleAlert className={cn(cls, 'text-destructive')} />;
-  // A failed message's line under the bubble says the same in words, so a screen reader reads it once, there.
-  if (s === 'failed' || s === 'refused') return <span aria-hidden="true" className="inline-flex">{icon}</span>;
-  return <span role="img" aria-label={label} className="inline-flex">{icon}</span>;
+      : <CheckCheck className={cn(cls, 'text-primary')} />;
+  return <span role="img" aria-label={tickLabel(s)} className="inline-flex">{icon}</span>;
 }
 
 function Body({ m, renderMedia }: { m: ChatMessageView; renderMedia: (m: ChatMessageView, c: MediaContent) => ReactNode }) {
