@@ -21,8 +21,8 @@ import { LoadError } from '@/components/ui/LoadError';
 import { friendlyError } from '@/lib/utils';
 import type { ChatHeader, ChatMessageView, ChatPoll } from '@/lib/wa-chat-types';
 import {
-  composerMode, hasMoreOlder, highestId, inviteResultText, mergeMessages, nearBottom, optimisticDroppable,
-  presenceLine, sendFailureText, windowLine, type SendAnswer,
+  composerMode, hasMoreOlder, highestId, inviteResultText, mergeMessages, mergePolled, nearBottom, optimisticDroppable,
+  pendingEchoed, presenceLine, sendFailureText, typingNow, validChatId, windowLine, type SendAnswer,
 } from '@/lib/wa-chat-view';
 
 const POLL_MS = 10_000;
@@ -32,6 +32,8 @@ interface Pending {
   text: string;
   at: string;
   answeredSeq: number | null;
+  /** The highest real message id when the send started. */
+  baseId: number | null;
 }
 
 function scroller(): HTMLElement {
@@ -49,8 +51,20 @@ export default function ChatPage() {
     if (refused) router.replace('/miniapp');
   }, [refused, router]);
   if (refused || !activeGroupId) return null;
+  const chatId = validChatId(params.id);
+  if (chatId === null) return <ChatNotFound />;
   // Another bakery's chat id means nothing here: the screen starts over (and the poll answers 404).
-  return <ChatScreen key={`${activeGroupId}:${params.id}`} chatId={Number(params.id)} />;
+  return <ChatScreen key={`${activeGroupId}:${chatId}`} chatId={chatId} />;
+}
+
+function ChatNotFound() {
+  const t = useT();
+  return (
+    <div className="space-y-4 p-5">
+      <Link href="/miniapp/chats" className="text-sm font-medium text-primary">{t('chats.back')}</Link>
+      <EmptyState icon={MessagesSquare} title={t('chats.chat_not_found')} />
+    </div>
+  );
 }
 
 function ChatScreen({ chatId }: { chatId: number }) {
@@ -81,6 +95,8 @@ function ChatScreen({ chatId }: { chatId: number }) {
   const typingRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
   const sendingRef = useRef(false);
+  const hasMoreRef = useRef(false);
+  const bar = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const everLoaded = useRef(false);
   const warned = useRef(false);
@@ -93,9 +109,11 @@ function ChatScreen({ chatId }: { chatId: number }) {
     setPending(p);
   }, []);
 
+  // "Writing" only while the text box is on screen and has text (not under the invitations or the hidden note).
+  const mode = chat ? composerMode(chat, now) : null;
   useEffect(() => {
-    typingRef.current = text.trim() !== '';
-  }, [text]);
+    typingRef.current = mode !== null && typingNow(mode, text);
+  }, [mode, text]);
 
   const { refreshNow } = useVisiblePolling(
     async (isCurrent) => {
@@ -108,12 +126,15 @@ function ChatScreen({ chatId }: { chatId: number }) {
         });
         if (!isCurrent()) return;
         stick.current = first || nearBottom(scroller());
-        const next = mergeMessages(messagesRef.current, d.messages);
+        const next = mergePolled(messagesRef.current, d.messages, hasMoreRef.current);
         messagesRef.current = next;
         sinceRef.current = d.serverTime;
         everLoaded.current = true;
         warned.current = false;
-        if (first) setHasMore(hasMoreOlder(d.messages.length));
+        if (first) {
+          hasMoreRef.current = hasMoreOlder(d.messages.length);
+          setHasMore(hasMoreRef.current);
+        }
         setMessages(next);
         setChat(d.chat);
         setOthers(d.others);
@@ -121,7 +142,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
         setNow(new Date());
         setFailed(false);
         const p = pendingRef.current;
-        if (p && optimisticDroppable(p.answeredSeq, started)) setPendingBoth(null);
+        if (p && (optimisticDroppable(p.answeredSeq, started) || pendingEchoed(p.text, p.baseId, next))) setPendingBoth(null);
       } catch (err) {
         if (!isCurrent()) return;
         if ((err as { status?: number }).status === 404) {
@@ -154,7 +175,10 @@ function ChatScreen({ chatId }: { chatId: number }) {
     }
   }, [messages, pending, chat]);
 
-  // On Telegram iOS the page shrinks when the keyboard opens, late after focus: whoever was at the bottom stays there.
+  // Whoever was at the bottom stays there when the page changes size: on Telegram iOS the page
+  // shrinks when the keyboard opens (late after focus), and the bottom bar grows with the text
+  // box, an error line or the invitation panel, which would cover the last message.
+  const barMounted = chat !== null;
   useEffect(() => {
     const onScroll = () => {
       atBottom.current = nearBottom(scroller());
@@ -163,12 +187,17 @@ function ChatScreen({ chatId }: { chatId: number }) {
       if (atBottom.current) requestAnimationFrame(() => (scroller().scrollTop = scroller().scrollHeight));
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
     window.visualViewport?.addEventListener('resize', onResize);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+    if (bar.current) ro?.observe(bar.current);
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
+      ro?.disconnect();
     };
-  }, []);
+  }, [barMounted]);
 
   async function send() {
     const body = text;
@@ -177,20 +206,21 @@ function ChatScreen({ chatId }: { chatId: number }) {
     setSending(true);
     setSendError(null);
     stick.current = true;
-    setPendingBoth({ text: body, at: new Date().toISOString(), answeredSeq: null });
+    const baseId = highestId(messagesRef.current);
+    setPendingBoth({ text: body, at: new Date().toISOString(), answeredSeq: null, baseId });
     setText('');
     const restore = () => setText((cur) => (cur === '' ? body : `${body}\n${cur}`));
     try {
       const res = await apiFetch<SendAnswer>(`/chats/${chatId}/messages`, { method: 'POST', body: JSON.stringify({ text: body }) });
       const answered = ++seq.current;
       if (res.ok) {
-        setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered });
+        setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered, baseId });
       } else {
         console.warn('[wa-chats] send refused:', res);
         setSendError(sendFailureText(res));
         restore();
         // A refused send is in the history too: its bubble comes back with the next poll.
-        if (res.reason === 'refused') setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered });
+        if (res.reason === 'refused') setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered, baseId });
         else setPendingBoth(null);
       }
       refreshNow();
@@ -251,7 +281,8 @@ function ChatScreen({ chatId }: { chatId: number }) {
       const next = mergeMessages(messagesRef.current, d.messages);
       messagesRef.current = next;
       setMessages(next);
-      setHasMore(hasMoreOlder(d.messages.length));
+      hasMoreRef.current = hasMoreOlder(d.messages.length);
+      setHasMore(hasMoreRef.current);
     } catch (err) {
       console.error('[wa-chats] earlier messages failed:', err);
       toast.error(friendlyError(err, t('chats.earlier_failed')));
@@ -260,14 +291,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
     }
   }
 
-  if (notFound) {
-    return (
-      <div className="space-y-4 p-5">
-        <Link href="/miniapp/chats" className="text-sm font-medium text-primary">{t('chats.back')}</Link>
-        <EmptyState icon={MessagesSquare} title={t('chats.chat_not_found')} />
-      </div>
-    );
-  }
+  if (notFound) return <ChatNotFound />;
   if (failed && !chat) return <LoadError onRetry={refreshNow} />;
   if (!chat) {
     return (
@@ -279,7 +303,6 @@ function ChatScreen({ chatId }: { chatId: number }) {
     );
   }
 
-  const mode = composerMode(chat, now);
   const typing = others.some((o) => o.typing);
   const optimistic: ChatMessageView | null = pending
     ? { id: -1, direction: 'out', source: 'app', sentByName: null, content: { kind: 'text', text: pending.text }, hasFile: false, status: 'sending', errorCode: null, createdAt: pending.at }
@@ -300,7 +323,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
           renderMedia={(m, c) => <ChatMedia key={m.id} chatId={chatId} message={m} content={c} now={now} />}
         />
       </div>
-      <ChatBottom mode={mode} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy}>
+      <ChatBottom barRef={bar} mode={mode ?? 'hidden'} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy}>
         {mode === 'text' ? (
           <ChatComposer text={text} onText={setText} onSend={send} sending={sending} until={windowLine(chat.windowClosesAt, now)} error={sendError} />
         ) : (

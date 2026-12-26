@@ -14,17 +14,20 @@ export function ChatBottom({
   waiting,
   onNoAnswer,
   noAnswerBusy,
+  barRef,
   children,
 }: {
   mode: ComposerMode;
   waiting: boolean;
   onNoAnswer: () => void;
   noAnswerBusy: boolean;
+  /** For the page to watch the bar's height. */
+  barRef?: React.Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   const t = useT();
   return (
-    <div className="sticky-save-bar sticky z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-md">
+    <div ref={barRef} className="sticky-save-bar sticky z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-md">
       {waiting && (
         <button
           type="button"

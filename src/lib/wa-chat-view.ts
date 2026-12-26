@@ -155,12 +155,10 @@ export function mediaView(i: {
   return i.fetch.state;
 }
 
-/** Why a bakery message did not go out, in B's wording; null for a message that did. */
+/** Why a bakery message did not go out, in the words used under the box (one function, so both say the same); null for a message that did. */
 export function failureText(m: ChatMessageView): string | null {
   if (m.status !== 'failed' && m.status !== 'refused') return null;
-  if (m.errorCode === 131047) return t('wa.reply_window_closed');
-  if (m.errorCode !== null) return t('wa.reply_failed').replace('{code}', String(m.errorCode));
-  return t('wa.reply_not_sent');
+  return sendFailureText({ ok: false, reason: 'refused', code: m.errorCode });
 }
 
 /** What an invitation did, from the send route's answer for one number. */
@@ -209,4 +207,57 @@ export function sendFailureText(a: Extract<SendAnswer, { ok: false }>): string {
     default:
       return t('chats.err_not_sent');
   }
+}
+
+/**
+ * Merges a poll's rows. A poll returns every row changed lately whatever its
+ * id, so a late tick on a message older than the oldest one held would land at
+ * the top and "earlier messages" would then skip everything between. Such rows
+ * are ignored while older pages exist (rows from the older-page route are
+ * merged with mergeMessages, never through this).
+ */
+export function mergePolled(current: ChatMessageView[], incoming: ChatMessageView[], olderExist: boolean): ChatMessageView[] {
+  if (current.length === 0 || !olderExist) return mergeMessages(current, incoming);
+  const oldest = current[0].id;
+  return mergeMessages(current, incoming.filter((m) => m.id >= oldest));
+}
+
+/** Whether to tell the others "writing": only while the text box is on screen and has text. */
+export function typingNow(mode: ComposerMode, text: string): boolean {
+  return mode === 'text' && text.trim() !== '';
+}
+
+/** A document's name without its extension (which reads scrambled in right-to-left text), and the type as its own label. */
+export function fileLabel(fileName: string | null): { name: string; type: string | null } {
+  const fallback = t('chats.media_document');
+  const raw = (fileName ?? '').trim();
+  const m = /^(.*)\.([A-Za-z0-9]{1,5})$/.exec(raw);
+  if (!m) return { name: raw || fallback, type: null };
+  return { name: m[1].trim() || fallback, type: m[2].toUpperCase() };
+}
+
+/**
+ * The history already shows the text being sent when a message newer than the
+ * highest id at send time is an app text with the same words: a poll that read
+ * the new row before the send's answer came back must not leave two bubbles.
+ */
+export function pendingEchoed(text: string, highestAtSend: number | null, messages: ChatMessageView[]): boolean {
+  return messages.some(
+    (m) =>
+      (highestAtSend === null || m.id > highestAtSend) &&
+      m.direction === 'out' &&
+      m.source === 'app' &&
+      m.content.kind === 'text' &&
+      m.content.text === text
+  );
+}
+
+/** A failed file fetch is forgotten when the message's file info changed, so the file gets another try. */
+export function clearedFetch(f: MediaFetch, fileInfoChanged: boolean): MediaFetch {
+  return f.state === 'error' && fileInfoChanged ? { state: 'idle' } : f;
+}
+
+/** The chat id from the address, or null when it is not a positive whole number. */
+export function validChatId(raw: string | undefined): number | null {
+  return raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 }

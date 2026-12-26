@@ -8,7 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { downloadFromLink } from '@/lib/download-file';
 import { friendlyError } from '@/lib/utils';
 import type { ChatContent, ChatMessageView, MediaKind } from '@/lib/wa-chat-types';
-import { mediaView, type MediaFetch, type MediaViewState } from '@/lib/wa-chat-view';
+import { clearedFetch, fileLabel, mediaView, type MediaFetch, type MediaViewState } from '@/lib/wa-chat-view';
 
 type MediaContent = Extract<ChatContent, { kind: 'media' }>;
 
@@ -50,6 +50,19 @@ export function ChatMedia({ chatId, message, content, now }: { chatId: number; m
     };
   }, []);
   useEffect(() => setCanPlay(browserCanPlay(content.media, content.mimeType)), [content.media, content.mimeType]);
+
+  // The file reference is saved a moment after the message: when a later poll brings it
+  // (or the file's state changes), a failed fetch is forgotten so the file gets another try.
+  const infoKey = `${message.hasFile}:${content.file}`;
+  const prevInfo = useRef(infoKey);
+  useEffect(() => {
+    if (prevInfo.current === infoKey) return;
+    prevInfo.current = infoKey;
+    if (fetchState.state === 'error') {
+      started.current = false;
+      setFetchState(clearedFetch(fetchState, true));
+    }
+  }, [infoKey, fetchState]);
 
   const load = useCallback(async () => {
     if (started.current) return;
@@ -179,10 +192,13 @@ export function ChatMediaView({
   }
 
   if (media === 'document') {
+    // The name without its extension (it reads scrambled in right-to-left text); the type is its own label.
+    const label = fileLabel(fileName);
     return (
       <div className="flex items-center gap-2">
         <FileText className="h-6 w-6 shrink-0 text-muted-foreground" />
-        <span dir="auto" className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{fileName ?? t('chats.media_document')}</span>
+        <span dir="auto" className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{label.name}</span>
+        {label.type && <span dir="ltr" className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">{label.type}</span>}
         {download}
       </div>
     );
