@@ -172,9 +172,10 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 - **Seen by:** under the customer's last message, the staff who have opened the chat since it arrived, with the time each first saw it ("נראה ע״י דנה 07:05, אבי 08:10").
 - **Waiting for an answer:**
   - **Starts** when the customer sends anything except a reaction.
-  - **Ends** when anyone from the bakery answers it: text from the app or from Telegram, or an invitation.
-  - **Doesn't end** on an automatic message: those aren't answers.
+  - **Ends** when anyone from the bakery answers it: text from the app or from Telegram, or an invitation sent to that one customer.
+  - **Doesn't end** on an automatic message, or on a bulk invitation to many customers from the customer list: those answer nobody.
   - **"אין צורך במענה"** (no answer needed) ends it by hand, for a "thank you". It is recorded with who pressed it, and shown in the chat as a small line.
+  - **One derived rule** (not a flag that sends set and clear): the chat waits from the earliest customer message (not a reaction) that no live staff answer covers. Each staff send and each no-answer note records `answers_through_id`, the customer's latest message it answers: what that person had seen of the chat (their own view's "seen through"), or the chat's latest customer message when they never opened it (a Telegram reply, an invitation from a customer's screen). So a message that lands while someone is writing, or that the person pressing "no answer needed" has not seen, keeps the chat waiting. An answer that Meta accepts and then fails (a later `failed` status) stops covering, and the chat waits again from the original time; a failed automatic message changes nothing.
 - **Signatures:** every answer is signed, so the next person sees who took it.
 
 ### Telegram
@@ -216,13 +217,13 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 
 - When a staff member has a chat open and it shows customer messages that aren't yet marked read, the app tells Meta the latest one was read. The customer then sees blue ticks, as when the owner reads on their phone today. Meta counts earlier messages as read with it.
 - Only an open chat on screen does this. The list, the Telegram forward and the nav count don't.
-- Each message is marked once: the history records that it was marked. A failure is logged and never blocks the chat. Meta refuses to mark very old messages, and that refusal is logged and ignored.
+- Each message is marked once: the history records that it was marked. The receipt goes out after the response (`after()`), so opening a chat never waits for Meta. A failure is logged and never blocks the chat. Meta refuses to mark very old messages, and that refusal is logged and ignored.
 
 ### What gets recorded
 
 Three kinds of data (names and columns are the builder's):
 
-- **Chats:** bakery, number (or WhatsApp's ID), the name WhatsApp last gave, the last message time, the last customer message time (the 24-hour window) and whether it is waiting, with who ended the wait.
+- **Chats:** bakery, number (or WhatsApp's ID), the name WhatsApp last gave, the last message time, the last customer message time (the 24-hour window) and since when it is waiting (derived from the messages; the note and the sent messages carry who ended it).
 - **Messages:** chat, direction, who sent it (customer, a staff member through the app or Telegram, or automatic), the content (text, or the template's name and values, or the media's kind, type, file name and Telegram reference, or location or contacts), Meta's message id, status, error code, time.
   - An incoming message is stored once per chat, even when Meta delivers it twice.
   - The same message id can appear in two bakeries' chats.
@@ -239,7 +240,8 @@ Writes to these tables must not mark the kitchen screen stale (see Constraints).
 ### Refresh and cost
 
 - An open chat refreshes about every 10 seconds; the list about every 30 seconds.
-- Both stop when the page is hidden (the app in the background, the phone locked) and refresh at once on return.
+- Both stop when the page is hidden (the app in the background, the phone locked, or the mini app minimised inside Telegram: `WebApp.isActive` false, with its `activated`/`deactivated` events) and refresh at once on return.
+- Both stop for good on a refusal: the app's login lasts an hour (401: a lasting line says to close and reopen the app, the messages stay readable, the text box keeps its text but sends nothing), a member who lost access is sent away (403), a chat that is gone shows "not found" (404). Coming back to the page does not restart a stopped poll; a full reload does. A send, invitation or "no answer needed" refused with 401/403/404 did not happen for certain and says so; only a dropped connection or a server error is "unknown".
 - The nav count has no timer.
 - With these limits the estimate in Constraints holds: about 2 hours a day of open chats costs about 15 of Neon's 100 monthly hours.
 
@@ -247,7 +249,7 @@ Writes to these tables must not mark the kitchen screen stale (see Constraints).
 
 - **A screen whose data failed to load** shows `LoadError`, and its failed flag clears only on a successful load (repo rule).
 - **A failed send** shows under its bubble and is logged with a `[tag]`.
-- **Storing an incoming message** is part of handling it. If storing fails, B's claim is released and the webhook answers 500, so Meta's retry brings it back. The Telegram forward is held to the same rule today.
+- **Storing an incoming message** is part of handling it, and comes before the file is fetched, so a photo followed quickly by a text keeps its place: claim, targets, store (a media message with its file "on the way"), fetch the file, record its outcome (`too_big` / `unavailable`, which bumps the row so an open chat corrects itself), forward, file id, forwarded. A retryable media error still releases the claim and answers 500; the retry stores nothing twice. Every string of the content and the name is cleaned first (NUL removed, lone surrogates replaced), because either makes the jsonb insert fail and the webhook would answer 500 forever. If storing fails, B's claim is released and the webhook answers 500, so Meta's retry brings it back. The Telegram forward is held to the same rule today.
 - **Recording an outgoing send** never fails the send: the message already went out. The failure is logged loudly, as B does with the forward copies.
 - **The media route** logs and answers an error status. The page shows the "no copy" note.
 
