@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useChatBack } from '@/hooks/useChatBack';
 import { MessagesSquare } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
@@ -59,9 +59,10 @@ export default function ChatPage() {
 
 function ChatNotFound() {
   const t = useT();
+  const goBack = useChatBack();
   return (
     <div className="space-y-4 p-5">
-      <Link href="/miniapp/chats" className="text-sm font-medium text-primary">{t('chats.back')}</Link>
+      <button type="button" onClick={goBack} className="text-sm font-medium text-primary">{t('chats.back')}</button>
       <EmptyState icon={MessagesSquare} title={t('chats.chat_not_found')} />
     </div>
   );

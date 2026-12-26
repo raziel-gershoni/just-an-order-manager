@@ -1,6 +1,9 @@
+'use client';
+
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
+import { useChatBack } from '@/hooks/useChatBack';
 import type { ChatHeader } from '@/lib/wa-chat-types';
 import { ChatPresence } from './ChatPresence';
 
@@ -24,13 +27,14 @@ export function ChatHeaderBar({
   onSave: () => void;
 }) {
   const t = useT();
+  const goBack = useChatBack();
   const many = chat.customers.length > 1;
   return (
     <div data-sticky-header className="sticky top-0 z-30 border-b border-border bg-card/90 px-4 py-2 backdrop-blur-sm">
       <div className="flex items-center gap-2">
-        <Link href="/miniapp/chats" aria-label={t('chats.back')} className="-ms-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-muted">
+        <button type="button" onClick={goBack} aria-label={t('chats.back')} className="-ms-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-muted">
           <ChevronRight className="h-5 w-5 text-muted-foreground" />
-        </Link>
+        </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold leading-tight tracking-tight">{chat.display}</h1>
           <ChatPresence line={presence} typing={typing} />

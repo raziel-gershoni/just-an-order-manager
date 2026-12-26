@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
 import { useOpenChat } from '@/hooks/useOpenChat';
+import { chatButtonTarget } from '@/lib/wa-chat-view';
 import { useT, useLang } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
 import { Card } from '@/components/ui/Card';
@@ -482,7 +483,7 @@ export default function CustomerDetailPage() {
                       a call button can't work where this app is actually used.
                       Tapping the number copies it, which is the same outcome. */}
                   {p.hasWhatsapp ? (
-                    isAdmin ? (
+                    chatButtonTarget(activeGroupRole) === 'chat' ? (
                       <button
                         type="button"
                         aria-label="WhatsApp"

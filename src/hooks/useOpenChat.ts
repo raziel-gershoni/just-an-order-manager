@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
@@ -19,6 +19,13 @@ export function useOpenChat(opts: { onOpened?: () => void; onError?: (message: s
   const router = useRouter();
   const [opening, setOpening] = useState(false);
   const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function openChat(phone: string): Promise<void> {
     if (busy.current) return;
@@ -29,16 +36,22 @@ export function useOpenChat(opts: { onOpened?: () => void; onError?: (message: s
         method: 'POST',
         body: JSON.stringify({ phone }),
       });
-      router.push(`/miniapp/chats/${id}`);
-      opts.onOpened?.();
+      // The user may have left while the request ran: then nothing moves them into the chat.
+      if (mounted.current) {
+        router.push(`/miniapp/chats/${id}`);
+        opts.onOpened?.();
+      }
+      busy.current = false;
+      if (mounted.current) setOpening(false);
     } catch (e) {
       console.error('[wa-chats] open chat failed:', e);
       const code = (e as { code?: string }).code;
       const message = code === 'bad_number' ? t('chats.err_bad_number') : friendlyError(e, t('chats.new_failed'));
+      if (!mounted.current) return;
       if (opts.onError) opts.onError(message);
       else toast.error(message);
       busy.current = false;
-      setOpening(false);
+      if (mounted.current) setOpening(false);
     }
   }
 

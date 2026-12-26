@@ -267,3 +267,8 @@ export function validChatId(raw: string | undefined): number | null {
 export function chatButtonTarget(role: GroupRole | null): 'chat' | 'wa' {
   return role === 'owner' || role === 'manager' ? 'chat' : 'wa';
 }
+
+/** Where a chat's back goes: the page before it when the user navigated inside the app, else the chat list (opened from a Telegram button there is nothing to go back to). */
+export function backTarget(navigatedInApp: boolean): 'previous' | 'list' {
+  return navigatedInApp ? 'previous' : 'list';
+}

@@ -561,13 +561,18 @@ export default function CustomersPage() {
                               : `WhatsApp · ${c.name}`
                           }
                           title={allSilenced(c) ? t('customers.notify_off') : undefined}
-                          disabled={openingChat}
+                          aria-busy={openingChat}
                           onClick={(e) => {
+                            // Not `disabled`: inside the row's link a tap on a disabled button can fall through and open the customer.
                             e.preventDefault();
                             e.stopPropagation();
+                            if (openingChat) return;
                             openWhatsApp(c);
                           }}
-                          className="-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-success transition-colors hover:bg-success/10"
+                          className={cn(
+                            '-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-success transition-colors hover:bg-success/10',
+                            openingChat && 'animate-pulse opacity-50'
+                          )}
                         >
                           {allSilenced(c) ? <BellOff className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
                         </button>
