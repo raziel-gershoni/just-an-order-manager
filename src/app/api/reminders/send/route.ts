@@ -114,7 +114,10 @@ export const POST = withGroup(async (request, auth, groupId) => {
   let sent = 0;
   let failed = 0;
   const sendOne = async (tgt: Target) => {
-    const ok = await sendWhatsAppTemplate(tgt.phone, template, 'he', undefined, undefined, { marketing: true });
+    const ok = await sendWhatsAppTemplate(tgt.phone, template, 'he', undefined, undefined, {
+      marketing: true,
+      chat: { groupId, source: 'app', sentBy: auth.dbUser.id },
+    });
     // The log keeps the occasion; template_id is for the old rotated templates only.
     await db.insert(reminderSends).values({
       groupId,

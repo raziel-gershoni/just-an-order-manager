@@ -133,7 +133,7 @@ export async function transitionOrderStatus(
         await notifyOrderReady(order.groupId, order.id, summary);
         if (shouldNotify) {
           const phones = await getNotifiablePhones(order.customerId);
-          await notifyCustomerWhatsApp(phones, readyTemplate(order.isDelivery));
+          await notifyCustomerWhatsApp(order.groupId, phones, readyTemplate(order.isDelivery));
         }
       }
     } catch (err) {
@@ -163,7 +163,7 @@ export async function transitionOrderStatus(
   if (newStatus === 'cancelled' && shouldNotify) {
     try {
       const phones = await getNotifiablePhones(order.customerId);
-      await notifyCustomerWhatsApp(phones, CUSTOMER_TEMPLATES.cancelled);
+      await notifyCustomerWhatsApp(order.groupId, phones, CUSTOMER_TEMPLATES.cancelled);
     } catch (err) {
       console.error(`Failed to notify customer of cancellation for order ${order.id}:`, err);
     }

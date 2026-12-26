@@ -594,13 +594,16 @@ export async function notifyOrderCancelled(
  * doesn't block the others.
  */
 export async function notifyCustomerWhatsApp(
+  groupId: number,
   customerPhones: string[] | null,
   templateName: string,
   params?: string[]
 ) {
   if (!customerPhones || customerPhones.length === 0) return;
   await Promise.allSettled(
-    customerPhones.map((p) => sendWhatsAppTemplate(p, templateName, 'he', params))
+    customerPhones.map((p) => sendWhatsAppTemplate(p, templateName, 'he', params, undefined, {
+        chat: { groupId, source: 'auto', sentBy: null },
+      }))
   );
 }
 

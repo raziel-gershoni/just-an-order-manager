@@ -1,5 +1,7 @@
 import { normalizePhoneNumber } from './phone-links';
 import { outboundAllowed, logSuppressed } from './outbound';
+import { recordOutbound } from './wa-chat-store';
+import type { ChatContext } from './wa-chat-types';
 
 export { normalizePhoneNumber };
 
@@ -50,15 +52,15 @@ export async function sendWhatsAppTemplate(
   to: string,
   templateName: string,
   lang: string = 'he',
-  params?: string[],
+  params: string[] | undefined,
   // For templates with an IMAGE header: Meta does NOT reuse the sample image
   // uploaded at template creation — the image must be supplied (as a public
   // URL) on every send.
-  headerImageUrl?: string,
+  headerImageUrl: string | undefined,
   // Reminders are promotional. Meta moves those to the Marketing Messages API
   // and stops taking them on /messages on 2027-10-13; order notifications are
   // utility and stay on /messages.
-  opts: { marketing?: boolean } = {}
+  opts: { marketing?: boolean; chat: ChatContext }
 ): Promise<boolean> {
   if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID) return false;
 
@@ -106,11 +108,22 @@ export async function sendWhatsAppTemplate(
     template,
   });
 
+  // What Meta finally answered, kept in the customer's chat once (a marketing
+  // attempt that fell back to /messages is one send, not two).
+  const record = (result: { ok: true; messageId: string | null } | { ok: false; code: number | null }) =>
+    recordOutbound({
+      chat: opts.chat,
+      phone: normalized,
+      content: { kind: 'template', template: templateName, params: params ?? [] },
+      result,
+    });
+
   try {
     if (opts.marketing) {
       const mm = await postToMeta('marketing_messages', body);
       if (mm.ok) {
         console.log('WhatsApp sent (marketing_messages):', normalized, templateName, mm.messageId ?? '(no message id)');
+        await record({ ok: true, messageId: mm.messageId });
         return true;
       }
       // Refused there, so nothing was sent: the business hasn't accepted the
@@ -122,13 +135,16 @@ export async function sendWhatsAppTemplate(
     const res = await postToMeta('messages', body);
     if (!res.ok) {
       console.error('WhatsApp send failed:', normalized, res.error);
+      await record({ ok: false, code: graphErrorCode(res.error) });
       return false;
     }
 
     console.log('WhatsApp sent:', normalized, templateName, res.messageId ?? '(no message id)');
+    await record({ ok: true, messageId: res.messageId });
     return true;
   } catch (err) {
     console.error('WhatsApp send error:', err);
+    await record({ ok: false, code: null });
     return false;
   }
 }
@@ -145,7 +161,7 @@ export type WhatsAppTextResult =
  * delivery status. A network failure is reported as a failure with no code:
  * the text may have gone out anyway, so it is never retried here.
  */
-export async function sendWhatsAppText(to: string, text: string): Promise<WhatsAppTextResult> {
+export async function sendWhatsAppText(to: string, text: string, chat: ChatContext): Promise<WhatsAppTextResult> {
   if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID) {
     console.error('[whatsapp] text send skipped: WHATSAPP_TOKEN or WHATSAPP_PHONE_ID is not set');
     return { ok: false, code: null, error: 'not configured' };
@@ -167,17 +183,51 @@ export async function sendWhatsAppText(to: string, text: string): Promise<WhatsA
     type: 'text',
     text: { body: text, preview_url: false },
   });
+  const content = { kind: 'text' as const, text };
   try {
     const res = await postToMeta('messages', body);
     if (!res.ok) {
       console.error('WhatsApp text refused:', normalized, res.error);
-      return { ok: false, code: graphErrorCode(res.error), error: res.error };
+      const code = graphErrorCode(res.error);
+      await recordOutbound({ chat, phone: normalized, content, result: { ok: false, code } });
+      return { ok: false, code, error: res.error };
     }
     console.log('WhatsApp text sent:', normalized, res.messageId ?? '(no message id)');
+    await recordOutbound({ chat, phone: normalized, content, result: { ok: true, messageId: res.messageId } });
     return { ok: true, messageId: res.messageId };
   } catch (err) {
     console.error('WhatsApp text send error:', err);
+    await recordOutbound({ chat, phone: normalized, content, result: { ok: false, code: null } });
     return { ok: false, code: null, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Tell WhatsApp the bakery read a customer's message (the customer sees blue
+ * ticks). Never throws; false when it wasn't sent or Meta refused.
+ */
+export async function markWhatsAppRead(waMessageId: string): Promise<boolean> {
+  if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID) {
+    console.error('[whatsapp] read receipt skipped: WHATSAPP_TOKEN or WHATSAPP_PHONE_ID is not set');
+    return false;
+  }
+  if (!outboundAllowed()) {
+    logSuppressed('WhatsApp read receipt');
+    return false;
+  }
+  try {
+    const res = await postToMeta(
+      'messages',
+      JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: waMessageId })
+    );
+    if (!res.ok) {
+      console.warn('[whatsapp] read receipt refused:', waMessageId, res.error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[whatsapp] read receipt error:', waMessageId, err);
+    return false;
   }
 }
 

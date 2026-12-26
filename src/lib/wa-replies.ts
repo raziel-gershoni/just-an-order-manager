@@ -121,7 +121,7 @@ export async function handleStaffReply(input: {
     return 'handled';
   }
 
-  const res = await sendWhatsAppText(copy.waPhone, input.text);
+  const res = await sendWhatsAppText(copy.waPhone, input.text, { groupId: copy.groupId, source: 'telegram', sentBy: replier.id });
   if (!res.ok) {
     console.warn('[wa-replies] reply refused', { ...log, to: last4(copy.waPhone), code: res.code });
     try {
