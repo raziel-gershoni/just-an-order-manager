@@ -278,16 +278,6 @@ export async function applyStatus(s: InboundStatus): Promise<FailedNow | null> {
       return null;
     }
     const code = next === 'failed' && s.error?.code != null ? Number(s.error.code) : null;
-    // Moving off failed gives the message its answer back, so the waiting mark is worked out again.
-    let wasFailed = false;
-    if (next === 'delivered' || next === 'read') {
-      const [prev] = await db
-        .select({ status: waChatMessages.status })
-        .from(waChatMessages)
-        .where(and(eq(waChatMessages.waMessageId, s.messageId), eq(waChatMessages.direction, 'out')))
-        .limit(1);
-      wasFailed = prev?.status === 'failed';
-    }
     const rows = await db
       .update(waChatMessages)
       .set({
@@ -317,8 +307,10 @@ export async function applyStatus(s: InboundStatus): Promise<FailedNow | null> {
       return null;
     }
     // A staff answer that failed no longer answers (the chat may wait again); one that arrived after all answers again.
+    // The mark is derived from the rows, so it is worked out after every move past sent, never from a status read
+    // beforehand: a failed handled between that read and this update would leave the chat waiting for good.
     const r = rows[0];
-    if ((next === 'failed' || wasFailed) && r.answers) {
+    if (next !== 'sent' && r.answers) {
       try {
         await refreshWaiting(r.chatId);
       } catch (err) {

@@ -20,7 +20,11 @@ import { recordForwardCopies } from './wa-forward-copies';
 export async function tellWriterAnswerFailed(failed: FailedNow | null, wamid: string): Promise<void> {
   if (!failed) return;
   try {
-    if (failed.source !== 'app' || failed.content.kind !== 'text' || failed.sentBy === null) return;
+    if (failed.source !== 'app' || failed.content.kind !== 'text') return;
+    if (failed.sentBy === null) {
+      console.warn('[wa-failures] app answer failed but its writer is no longer on record, nobody told', { wamid, chatId: failed.chatId });
+      return;
+    }
     const [chat] = await db
       .select({ id: waChats.id, groupId: waChats.groupId, phone: waChats.phone, bsuid: waChats.bsuid, profileName: waChats.profileName })
       .from(waChats)
@@ -45,9 +49,12 @@ export async function tellWriterAnswerFailed(failed: FailedNow | null, wamid: st
       return;
     }
     const inboundMessageId = await latestCustomerWamid(chat.id);
-    if (inboundMessageId) {
-      await recordForwardCopies(forwardCopyRows(delivered, { groupId: chat.groupId, inboundMessageId, waPhone: chat.phone, customerId, senderLine }));
+    if (!inboundMessageId) {
+      // No customer message in the history (a chat from before chats shipped): a reply to the notice can't find its customer.
+      console.warn('[wa-failures] failed-answer notice sent but not recorded: the chat has no customer message to hang it on', { wamid, chatId: chat.id });
+      return;
     }
+    await recordForwardCopies(forwardCopyRows(delivered, { groupId: chat.groupId, inboundMessageId, waPhone: chat.phone, customerId, senderLine }));
   } catch (err) {
     console.error('[wa-failures] telling the writer of a failed app answer failed', wamid, err);
   }

@@ -20,6 +20,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-text: var(--destructive-text);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -61,6 +62,7 @@
 
   --destructive: #C0392B;  /* docket red */
   --destructive-foreground: #F7ECE8;
+  --destructive-text: #A83024;  /* the docket red, darkened to read as small text on kraft paper (4.5:1) */
 
   --success: #5E7148;      /* twine green */
   --success-foreground: #F1F4EA;
@@ -102,6 +104,7 @@
 
   --destructive: #E0685A;
   --destructive-foreground: #1E1812;
+  --destructive-text: #E0685A;
 
   --success: #93B26F;
   --success-foreground: #1E1812;
@@ -159,6 +162,7 @@
 
   --destructive: #7E2D12;       /* deeper than the ember, so שבת reads apart */
   --destructive-foreground: #F6ECDA;
+  --destructive-text: #7E2D12;
 
   --success: #14803F;           /* still the green people recognise, dark enough to read white on */
   --success-foreground: #FFFFFF;

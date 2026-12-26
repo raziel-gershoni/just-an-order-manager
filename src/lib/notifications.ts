@@ -128,7 +128,7 @@ async function sendEach(
         // These were silently dropped before: a blocked bot, a stale chatId, a
         // 429 rate-limit, or a network error just vanished. Log so a missed
         // notification leaves a trace.
-        console.error(`[notify] Telegram send failed to chatId ${r.chatId}:`, res.reason);
+        console.error(`[notify] Telegram send failed to chatId ${r.chatId}:`, describeSendError(res.reason));
       }
     });
     return { reached, missed };

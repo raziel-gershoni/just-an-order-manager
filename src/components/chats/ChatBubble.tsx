@@ -21,6 +21,8 @@ function Ticks({ m }: { m: ChatMessageView }) {
       : s === 'delivered' ? <CheckCheck className={cls} />
       : s === 'read' ? <CheckCheck className={cn(cls, 'text-primary')} />
       : <CircleAlert className={cn(cls, 'text-destructive')} />;
+  // A failed message's line under the bubble says the same in words, so a screen reader reads it once, there.
+  if (s === 'failed' || s === 'refused') return <span aria-hidden="true" className="inline-flex">{icon}</span>;
   return <span role="img" aria-label={label} className="inline-flex">{icon}</span>;
 }
 
@@ -154,7 +156,9 @@ export function ChatBubble({
       </div>
       {failure && (
         // The mark for someone who just opened the chat: what happened in the first words, then why.
-        <p role="alert" className="mt-1 flex max-w-[85%] items-start gap-1.5 text-[13px] leading-snug text-destructive">
+        // Under the bubble, on its side: the icon at the bubble's edge, the words next to it. Not an alert: a chat
+        // with several failed messages must not announce them all when it opens.
+        <p role="note" className="mt-1 flex max-w-[85%] flex-row-reverse items-start gap-1.5 text-end text-[13px] leading-snug text-destructive-text">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             <span className="font-semibold">{failure.head}</span>
