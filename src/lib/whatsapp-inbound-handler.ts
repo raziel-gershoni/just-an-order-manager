@@ -5,7 +5,7 @@ import { findCustomersByPhone } from './customer-phones';
 import { publicGroupId } from './public-site';
 import { fetchWhatsAppMedia, isRetryableMediaError, WhatsAppMediaError } from './whatsapp';
 import { BYTES_PER_MB, notifyWhatsAppMessage, type ForwardedFile, type WhatsAppForwardTarget } from './notifications';
-import { setInboundFileId, storeInbound } from './wa-chat-store';
+import { setInboundFileId, setInboundFileOutcome, storeInbound } from './wa-chat-store';
 import { last4, type InboundItem } from './whatsapp-inbound';
 
 // Telegram bots can upload files up to 50 MB (counted in MB, as the note to the owner is).
@@ -143,14 +143,16 @@ export async function handleInboundMessage(item: InboundItem): Promise<void> {
       groups.push({ groupId, customers: [] });
     }
 
-    const file = await loadFile(item);
-    // The history first: a failed store throws before anything is forwarded, so
-    // Meta's retry redoes both (the store ignores a message it already has).
+    // The history first, before the file is fetched (a photo followed quickly by a
+    // text must keep its place): a failed store throws before anything is forwarded,
+    // so Meta's retry redoes the rest (the store ignores a message it already has).
     const targets: WhatsAppForwardTarget[] = [];
     for (const g of groups) {
-      const { chatId } = await storeInbound(g.groupId, item, file);
+      const { chatId } = await storeInbound(g.groupId, item, 'pending');
       targets.push({ ...g, chatId });
     }
+    const file = await loadFile(item);
+    if (file && file.state !== 'ready') await setInboundFileOutcome(item.messageId, file.state);
     const { sent, failed, fileId } = await notifyWhatsAppMessage(targets, { messageId: item.messageId, sender, content, file });
     if (fileId) await setInboundFileId(item.messageId, fileId);
     console.info('[wa-webhook] forwarded', { ...log, type: content.kind, groups: targets.length, matched: customers.length, sent, failed });

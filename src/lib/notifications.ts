@@ -960,8 +960,9 @@ function fileName(media: MediaKind, filename: string | null, mimeType: string | 
  * else the video, voice, audio or document.
  */
 function sentFile(m: Message): { messageId: number; fileId: string | null } {
+  // Telegram may hand a .webp document back as a sticker.
   const fileId =
-    m.photo?.at(-1)?.file_id ?? m.video?.file_id ?? m.voice?.file_id ?? m.audio?.file_id ?? m.document?.file_id ?? null;
+    m.photo?.at(-1)?.file_id ?? m.video?.file_id ?? m.voice?.file_id ?? m.audio?.file_id ?? m.document?.file_id ?? m.sticker?.file_id ?? null;
   return { messageId: m.message_id, fileId };
 }
 
@@ -1037,6 +1038,7 @@ async function deliverForward(
     });
     ids.push(file.messageId);
     fileId = file.fileId;
+    if (!fileId) console.warn(`[wa-webhook] Telegram returned no file id for the forwarded ${msg.content.media}, chatId ${chatId}: the chat can't show it`);
   }
   if (msg.content.kind === 'location') {
     ids.push((await api.sendLocation(chatId, msg.content.latitude, msg.content.longitude)).message_id);

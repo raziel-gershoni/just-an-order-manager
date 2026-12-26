@@ -15,6 +15,25 @@ import { statusRank, type ChatContent, type ChatContext, type ChatStatus } from 
  * storeInbound does, so Meta retries the webhook.
  */
 
+/**
+ * A string safe for jsonb and text columns: a NUL character or a lone
+ * surrogate (both can arrive in a customer's text, name or file name) makes
+ * the insert fail, and the webhook would then answer 500 forever.
+ */
+export function cleanText(s: string): string {
+  return s.replaceAll('\u0000', '').toWellFormed();
+}
+
+/** Every string inside a content object, cleaned (the content is stored as jsonb). */
+export function cleanContent<T>(value: T): T {
+  if (typeof value === 'string') return cleanText(value) as T;
+  if (Array.isArray(value)) return value.map(cleanContent) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanContent(v)])) as T;
+  }
+  return value;
+}
+
 /** True when a fill UPDATE changed a row; false when the key is taken (guard, or a concurrent fill hit the unique index). Other errors throw. */
 async function fillKey(update: PromiseLike<unknown[]>): Promise<boolean> {
   try {
@@ -39,6 +58,7 @@ export async function chatIdFor(
 ): Promise<number> {
   if (!key.phone && !key.bsuid) throw new Error('chatIdFor needs a phone or a bsuid');
   const { phone, bsuid } = key;
+  profileName = profileName ? cleanText(profileName) : profileName;
   const find = async (col: 'phone' | 'bsuid', value: string) => {
     const [row] = await db
       .select({ id: waChats.id, phone: waChats.phone, bsuid: waChats.bsuid, profileName: waChats.profileName })
@@ -123,6 +143,7 @@ export async function recordOutbound(input: {
   const { chat, phone, content, result } = input;
   try {
     const chatId = await chatIdFor(chat.groupId, { phone, bsuid: null });
+    const stored = cleanContent(content);
     const status: ChatStatus = result.ok ? 'sending' : result.code === null ? 'failed' : 'refused';
     // Which customer messages this row answers (see the answers_through_id column).
     const answersThrough =
@@ -136,7 +157,7 @@ export async function recordOutbound(input: {
       direction: 'out',
       source: chat.source,
       sentBy: chat.sentBy,
-      content,
+      content: stored,
       waMessageId: result.ok ? result.messageId : null,
       status,
       errorCode: result.ok ? null : result.code,
@@ -149,7 +170,10 @@ export async function recordOutbound(input: {
   }
 }
 
-function toChatContent(item: InboundItem['content'], file: ForwardedFile | null): ChatContent {
+/** The file of a media message that is still being fetched: stored as 'ready' (the screen shows a quiet "on the way" until its id lands). */
+export type PendingFile = 'pending';
+
+function toChatContent(item: InboundItem['content'], file: ForwardedFile | PendingFile | null): ChatContent {
   switch (item.kind) {
     case 'media':
       return {
@@ -158,7 +182,7 @@ function toChatContent(item: InboundItem['content'], file: ForwardedFile | null)
         mimeType: item.mimeType,
         caption: item.caption,
         filename: item.filename,
-        file: file?.state ?? 'unavailable',
+        file: file === 'pending' ? 'ready' : (file?.state ?? 'unavailable'),
       };
     case 'reaction_removed':
       // Never stored today (the handler returns first); total anyway.
@@ -168,14 +192,18 @@ function toChatContent(item: InboundItem['content'], file: ForwardedFile | null)
   }
 }
 
-/** Store a customer's message. Throws on a database error so Meta's retry brings it back. A repeat delivery changes nothing. */
-export async function storeInbound(groupId: number, item: InboundItem, file: ForwardedFile | null): Promise<{ chatId: number }> {
+/**
+ * Store a customer's message. Throws on a database error so Meta's retry brings it back. A repeat delivery changes nothing.
+ * `file` is the fetched file's outcome, or 'pending' when the message is stored before its file is fetched (so it keeps
+ * its place in the conversation); the outcome is then recorded by setInboundFileOutcome.
+ */
+export async function storeInbound(groupId: number, item: InboundItem, file: ForwardedFile | PendingFile | null): Promise<{ chatId: number }> {
+  const name = item.sender.name ? cleanText(item.sender.name) : null;
   const chatId = await chatIdFor(groupId, { phone: item.sender.phone, bsuid: item.sender.bsuid });
-  const content = toChatContent(item.content, file);
+  const content = cleanContent(toChatContent(item.content, file));
   // One statement: the message and the chat's waiting mark stand or fall together,
   // so a retry after a failure still finds the chat unmarked and marks it. A
   // repeat delivery inserts nothing, so the update finds no new row and does nothing.
-  const name = item.sender.name;
   const waiting =
     content.kind !== 'reaction'
       ? sql`, waiting_since = coalesce(waiting_since, now())`
@@ -190,6 +218,18 @@ export async function storeInbound(groupId: number, item: InboundItem, file: For
     update ${waChats} set last_message_at = now(), last_inbound_at = now(), profile_name = coalesce(${name}::text, profile_name)${waiting}
     where id = ${chatId} and exists (select 1 from inserted)`);
   return { chatId };
+}
+
+/** A stored media message whose file could not be had: the row says so and its updated_at moves, so an open chat picks it up. Never throws. */
+export async function setInboundFileOutcome(waMessageId: string, state: 'too_big' | 'unavailable'): Promise<void> {
+  try {
+    await db.execute(sql`
+      update ${waChatMessages}
+      set content = jsonb_set(content, '{file}', to_jsonb(${state}::text)), updated_at = now()
+      where wa_message_id = ${waMessageId} and direction = 'in' and content->>'kind' = 'media'`);
+  } catch (err) {
+    console.error(`[wa-chats] could not record the file outcome of ${waMessageId}:`, err);
+  }
 }
 
 /** The Telegram file id of a stored media message, for the media route. Never throws. */
