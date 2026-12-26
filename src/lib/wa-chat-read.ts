@@ -2,7 +2,7 @@ import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { customerPhones, customers, users, waChatMessages, waChatViews, waChats } from '@/db/schema';
 import { findCustomersByPhone } from './customer-phones';
-import { localPhoneDisplay, normalizePhoneNumber } from './phone-links';
+import { localPhoneDisplay } from './phone-links';
 import { markWhatsAppRead } from './whatsapp';
 import { t } from './i18n';
 import {
@@ -13,6 +13,8 @@ import {
   type ChatListItem,
   type ChatMessageView,
   type ChatPoll,
+  parseChatNumber,
+  waDigits,
 } from './wa-chat-types';
 
 /**
@@ -42,7 +44,7 @@ export async function customersByNumber(groupId: number): Promise<Map<string, Ch
     .orderBy(asc(customers.id), asc(customerPhones.id));
   const map = new Map<string, ChatCustomer[]>();
   for (const r of rows) {
-    const key = normalizePhoneNumber(r.phone);
+    const key = parseChatNumber(r.phone);
     if (!key) continue;
     const list = map.get(key) ?? [];
     if (!list.some((c) => c.id === r.id)) list.push({ id: r.id, name: r.name, optOut: r.optOut });
@@ -51,9 +53,9 @@ export async function customersByNumber(groupId: number): Promise<Map<string, Ch
   return map;
 }
 
-/** A chat's key into `customersByNumber`: Meta's digits, normalized the same way as the stored numbers. */
+/** A chat's key into `customersByNumber`: Meta's digits, read the same way as the stored numbers. */
 function numberKey(phone: string | null): string | null {
-  return phone ? normalizePhoneNumber(phone) : null;
+  return phone ? waDigits(phone) : null;
 }
 
 /** The one display rule of the list and the chat header. */

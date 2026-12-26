@@ -1,7 +1,7 @@
 import { normalizePhoneNumber } from './phone-links';
 import { outboundAllowed, logSuppressed } from './outbound';
 import { recordOutbound } from './wa-chat-store';
-import { parseChatNumber, type ChatContext } from './wa-chat-types';
+import { parseChatNumber, waDigits, type ChatContext } from './wa-chat-types';
 
 export { normalizePhoneNumber };
 
@@ -173,7 +173,7 @@ export async function sendWhatsAppText(to: string, text: string, chat: ChatConte
   }
   // A number Meta itself gave (a reply goes back to the wa_id the customer wrote
   // from, any country) is used as it is; anything else is read as an Israeli one.
-  const normalized = /^[1-9]\d{7,14}$/.test(to) ? to : normalizePhoneNumber(to);
+  const normalized = waDigits(to);
   if (!normalized) {
     console.error('WhatsApp text skipped — unrecognized phone number:', JSON.stringify(to));
     return { ok: false, code: null, error: 'unrecognized phone number' };

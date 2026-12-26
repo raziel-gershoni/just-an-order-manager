@@ -1,6 +1,6 @@
 import { db } from '@/db';
 import { customerPhones, customers } from '@/db/schema';
-import { normalizePhoneNumber } from './phone-links';
+import { parseChatNumber, waDigits } from './wa-chat-types';
 import { eq, and, asc, sql, type SQL, type AnyColumn } from 'drizzle-orm';
 
 /**
@@ -92,7 +92,7 @@ export async function getNotifiablePhones(customerId: number): Promise<string[]>
 export async function findCustomersByPhone(
   phone: string
 ): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }[]> {
-  const wanted = normalizePhoneNumber(phone);
+  const wanted = waDigits(phone);
   if (!wanted) return [];
   const rows = await db
     .select({
@@ -116,7 +116,7 @@ export async function findCustomersByPhone(
   // One entry per customer, with the number rows of theirs that matched.
   const byId = new Map<number, { id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }>();
   for (const r of rows) {
-    if (normalizePhoneNumber(r.phone) !== wanted) continue;
+    if (parseChatNumber(r.phone) !== wanted) continue;
     const entry = byId.get(r.id) ?? { id: r.id, name: r.name, groupId: r.groupId, reminderOptOut: r.reminderOptOut, phones: [] };
     entry.phones.push({ id: r.phoneId, hasWhatsapp: r.hasWhatsapp });
     byId.set(r.id, entry);

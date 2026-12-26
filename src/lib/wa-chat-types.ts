@@ -143,3 +143,12 @@ export function parseChatNumber(input: string): string | null {
   const international = stripped.startsWith('00') ? `+${stripped.slice(2)}` : stripped;
   return /^\+[1-9]\d{7,14}$/.test(international) ? international.slice(1) : null;
 }
+
+/**
+ * The digits to use for a number that may be Meta's own (a wa_id or a chat's
+ * phone, any country, no +): taken as it is. Anything else is read as
+ * parseChatNumber does. Null when it is neither.
+ */
+export function waDigits(input: string): string | null {
+  return /^[1-9]\d{7,14}$/.test(input) ? input : parseChatNumber(input);
+}
