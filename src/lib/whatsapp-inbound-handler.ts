@@ -5,6 +5,7 @@ import { findCustomersByPhone } from './customer-phones';
 import { publicGroupId } from './public-site';
 import { fetchWhatsAppMedia, isRetryableMediaError, WhatsAppMediaError } from './whatsapp';
 import { BYTES_PER_MB, notifyWhatsAppMessage, type ForwardedFile, type WhatsAppForwardTarget } from './notifications';
+import { setInboundFileId, storeInbound } from './wa-chat-store';
 import { last4, type InboundItem } from './whatsapp-inbound';
 
 // Telegram bots can upload files up to 50 MB (counted in MB, as the note to the owner is).
@@ -125,13 +126,13 @@ export async function handleInboundMessage(item: InboundItem): Promise<void> {
 
   try {
     const customers = sender.phone ? await findCustomersByPhone(sender.phone) : [];
-    const targets: WhatsAppForwardTarget[] = [];
+    const groups: { groupId: number; customers: { id: number; name: string }[] }[] = [];
     for (const c of customers) {
-      let target = targets.find((t) => t.groupId === c.groupId);
-      if (!target) targets.push((target = { groupId: c.groupId, customers: [] }));
-      target.customers.push({ id: c.id, name: c.name });
+      let group = groups.find((g) => g.groupId === c.groupId);
+      if (!group) groups.push((group = { groupId: c.groupId, customers: [] }));
+      group.customers.push({ id: c.id, name: c.name });
     }
-    if (targets.length === 0) {
+    if (groups.length === 0) {
       const groupId = publicGroupId();
       if (!groupId) {
         // A retry can't help: nothing here knows whom to tell.
@@ -139,11 +140,19 @@ export async function handleInboundMessage(item: InboundItem): Promise<void> {
         await markForwarded(item.messageId);
         return;
       }
-      targets.push({ groupId, customers: [] });
+      groups.push({ groupId, customers: [] });
     }
 
     const file = await loadFile(item);
-    const { sent, failed } = await notifyWhatsAppMessage(targets, { messageId: item.messageId, sender, content, file });
+    // The history first: a failed store throws before anything is forwarded, so
+    // Meta's retry redoes both (the store ignores a message it already has).
+    const targets: WhatsAppForwardTarget[] = [];
+    for (const g of groups) {
+      const { chatId } = await storeInbound(g.groupId, item, file);
+      targets.push({ ...g, chatId });
+    }
+    const { sent, failed, fileId } = await notifyWhatsAppMessage(targets, { messageId: item.messageId, sender, content, file });
+    if (fileId) await setInboundFileId(item.messageId, fileId);
     console.info('[wa-webhook] forwarded', { ...log, type: content.kind, groups: targets.length, matched: customers.length, sent, failed });
     await markForwarded(item.messageId);
   } catch (err) {

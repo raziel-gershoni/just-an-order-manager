@@ -631,6 +631,7 @@ const translations: Record<string, string> = {
   'notify.wa_message': 'הודעה בוואטסאפ',
   'notify.wa_from': 'מאת',
   'notify.wa_unknown_number': 'מספר לא ידוע',
+  'notify.wa_open_chat': 'פתח שיחה',
   'notify.wa_open_customer': 'פתח את הלקוח',
   // A staff answer to the customer: written as a Telegram reply to the forward
   'notify.wa_replied': '<b>↩️ התשובה של {name}</b>',
