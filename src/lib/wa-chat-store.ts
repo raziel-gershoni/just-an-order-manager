@@ -158,7 +158,7 @@ export async function setInboundFileId(waMessageId: string, tgFileId: string): P
   try {
     await db
       .update(waChatMessages)
-      .set({ tgFileId })
+      .set({ tgFileId, updatedAt: sql`now()` })
       .where(and(eq(waChatMessages.waMessageId, waMessageId), eq(waChatMessages.direction, 'in')));
   } catch (err) {
     console.error(`[wa-chats] could not save the file id of ${waMessageId}:`, err);

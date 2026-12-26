@@ -1064,6 +1064,21 @@ const translations: Record<string, string> = {
   'mcp.create_failed': 'יצירת המפתח נכשלה',
   'mcp.disconnect_failed': 'הניתוק נכשל',
   'mcp.disconnected_done': 'הבוט נותק',
+
+  // WhatsApp chats
+  'chats.hidden_number': 'מספר מוסתר',
+  'chats.media_image': 'תמונה',
+  'chats.media_video': 'סרטון',
+  'chats.media_document': 'מסמך',
+  'chats.media_voice': 'הודעה קולית',
+  'chats.media_audio': 'קובץ שמע',
+  'chats.media_sticker': 'מדבקה',
+  'chats.preview_template': 'הודעה אוטומטית',
+  'chats.preview_location': 'מיקום',
+  'chats.preview_contacts': 'איש קשר',
+  'chats.preview_reaction': 'תגובה',
+  'chats.preview_no_answer': 'לא נדרשת תשובה',
+  'chats.preview_other': 'הודעה מסוג שלא נתמך',
 };
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ignored (Hebrew only), kept so every t(key, lang) call stays valid

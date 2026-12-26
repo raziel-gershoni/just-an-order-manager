@@ -91,7 +91,7 @@ export async function getNotifiablePhones(customerId: number): Promise<string[]>
  */
 export async function findCustomersByPhone(
   phone: string
-): Promise<{ id: number; name: string; groupId: number }[]> {
+): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean }[]> {
   const wanted = normalizePhoneNumber(phone);
   if (!wanted) return [];
   const rows = await db
@@ -99,6 +99,7 @@ export async function findCustomersByPhone(
       id: customers.id,
       name: customers.name,
       groupId: customers.groupId,
+      reminderOptOut: customers.reminderOptOut,
       phone: customerPhones.phone,
     })
     .from(customerPhones)
@@ -111,11 +112,11 @@ export async function findCustomersByPhone(
     )
     .orderBy(asc(customers.id));
   const seen = new Set<number>();
-  const matches: { id: number; name: string; groupId: number }[] = [];
+  const matches: { id: number; name: string; groupId: number; reminderOptOut: boolean }[] = [];
   for (const r of rows) {
     if (seen.has(r.id) || normalizePhoneNumber(r.phone) !== wanted) continue;
     seen.add(r.id);
-    matches.push({ id: r.id, name: r.name, groupId: r.groupId });
+    matches.push({ id: r.id, name: r.name, groupId: r.groupId, reminderOptOut: r.reminderOptOut });
   }
   return matches;
 }

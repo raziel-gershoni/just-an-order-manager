@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 // Types of the WhatsApp conversations feature. Client-safe: no server imports,
 // because the chat screens import these too.
 
@@ -32,6 +34,92 @@ export interface ChatContext {
   groupId: number;
   source: ChatSource;
   sentBy: number | null;
+}
+
+/** One customer record the chat's number belongs to. */
+export interface ChatCustomer {
+  id: number;
+  name: string;
+  optOut: boolean;
+}
+
+/** One row of the chat list. */
+export interface ChatListItem {
+  id: number;
+  display: string;
+  /** The name comes from a customer record. */
+  saved: boolean;
+  /** Meta hides this customer's number (the chat is known only by an id). */
+  hidden: boolean;
+  preview: string;
+  lastMessageAt: string | null;
+  waiting: boolean;
+}
+
+/** One message as the chat screen gets it. The Telegram file id never leaves the server. */
+export interface ChatMessageView {
+  id: number;
+  direction: 'in' | 'out' | 'note';
+  source: 'customer' | 'auto' | 'app' | 'telegram';
+  sentByName: string | null;
+  content: ChatContent;
+  hasFile: boolean;
+  status: ChatStatus | null;
+  errorCode: number | null;
+  createdAt: string;
+}
+
+export interface ChatHeader {
+  id: number;
+  phone: string | null;
+  display: string;
+  profileName: string | null;
+  customers: ChatCustomer[];
+  /** When free text stops being allowed (24 hours after the customer's last message); null before they ever wrote. */
+  windowClosesAt: string | null;
+  waiting: boolean;
+}
+
+export interface ChatPoll {
+  /** The database clock when the answer was read; the next poll sends it back as `since`. */
+  serverTime: string;
+  chat: ChatHeader;
+  messages: ChatMessageView[];
+  others: { name: string; typing: boolean }[];
+  seenBy: { name: string; at: string }[];
+}
+
+const MEDIA_KEYS: Record<MediaKind, string> = {
+  image: 'chats.media_image',
+  video: 'chats.media_video',
+  document: 'chats.media_document',
+  voice: 'chats.media_voice',
+  audio: 'chats.media_audio',
+  sticker: 'chats.media_sticker',
+};
+
+/** One short line for the chat list: what the last message was. */
+export function previewText(content: ChatContent): string {
+  switch (content.kind) {
+    case 'text':
+      return content.text.split('\n').map((l) => l.trim()).find((l) => l !== '') ?? '';
+    case 'media': {
+      const caption = content.caption?.split('\n').map((l) => l.trim()).find((l) => l !== '');
+      return caption || t(MEDIA_KEYS[content.media]);
+    }
+    case 'template':
+      return t('chats.preview_template');
+    case 'location':
+      return t('chats.preview_location');
+    case 'contacts':
+      return t('chats.preview_contacts');
+    case 'reaction':
+      return content.emoji ? `${t('chats.preview_reaction')} ${content.emoji}` : t('chats.preview_reaction');
+    case 'no_answer_needed':
+      return t('chats.preview_no_answer');
+    default:
+      return t('chats.preview_other');
+  }
 }
 
 const STATUS_RANK: Record<ChatStatus, number> = { sending: 0, sent: 1, delivered: 2, read: 3, failed: 4, refused: 5 };

@@ -16,6 +16,11 @@ export function errorResponse(message: string, status = 400) {
 export function refuseUnlessManager(request: Request, auth: AuthContext, groupId: number): Response | null {
   const pathId = Number(new URL(request.url).pathname.split('/').at(-2));
   if (pathId !== groupId) return errorResponse('Group mismatch', 400);
+  return denyUnlessManager(auth, groupId);
+}
+
+/** 403 unless the caller is an owner or a manager of this group. Null when the request may go on. */
+export function denyUnlessManager(auth: AuthContext, groupId: number): Response | null {
   const role = auth.memberships.find((m) => m.groupId === groupId)?.role;
   if (role !== 'owner' && role !== 'manager') return errorResponse('Forbidden', 403);
   return null;
