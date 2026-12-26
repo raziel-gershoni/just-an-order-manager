@@ -268,7 +268,14 @@ export function chatButtonTarget(role: GroupRole | null): 'chat' | 'wa' {
   return role === 'owner' || role === 'manager' ? 'chat' : 'wa';
 }
 
-/** Where a chat's back goes: the page before it when the user navigated inside the app, else the chat list (opened from a Telegram button there is nothing to go back to). */
-export function backTarget(navigatedInApp: boolean): 'previous' | 'list' {
-  return navigatedInApp ? 'previous' : 'list';
+const bare = (path: string) => path.split(/[?#]/)[0].replace(/\/+$/, '');
+
+/**
+ * Where a chat's back arrow goes. The page the app was opened on has nothing behind it
+ * (a Telegram button opens a chat as the first page), so there it goes to the chat list;
+ * on any other page, or one reached by moving around, it goes back. An unknown entry page is the list.
+ */
+export function backTarget(entryPath: string | null, currentPath: string): 'list' | 'back' {
+  if (entryPath === null) return 'list';
+  return bare(entryPath) === bare(currentPath) ? 'list' : 'back';
 }

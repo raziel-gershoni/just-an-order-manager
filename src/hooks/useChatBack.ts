@@ -1,14 +1,15 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { hasNavigated } from '@/lib/app-nav';
+import { usePathname, useRouter } from 'next/navigation';
+import { getEntryPath } from '@/lib/app-nav';
 import { backTarget } from '@/lib/wa-chat-view';
 
-/** Back from a chat: where the user came from, or the chat list when the chat was opened directly. */
+/** Back from a chat: the page before it, or the chat list when this chat is the page the app was opened on. */
 export function useChatBack(): () => void {
   const router = useRouter();
+  const pathname = usePathname();
   return () => {
-    if (backTarget(hasNavigated()) === 'previous') router.back();
+    if (backTarget(getEntryPath(), pathname ?? '') === 'back') router.back();
     else router.push('/miniapp/chats');
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import Script from 'next/script';
 import { Toaster, toast as sonnerToast } from 'sonner';
 import { TelegramProvider, useTelegram } from '@/components/providers/TelegramProvider';
@@ -13,7 +13,7 @@ import { LangCtx } from '@/hooks/useLang';
 import { useKeyboardTracking } from '@/hooks/useKeyboardTracking';
 import { t, type Lang } from '@/lib/i18n';
 import { usePathname } from 'next/navigation';
-import { markNavigated } from '@/lib/app-nav';
+import { setEntryPath } from '@/lib/app-nav';
 import { cn } from '@/lib/utils';
 
 function AppProviders({ children }: { children: ReactNode }) {
@@ -81,10 +81,9 @@ function AppProviders({ children }: { children: ReactNode }) {
   const dir = 'rtl';
   // Dark "back-office" theme: owner/manager in the settings/catalog area. Bakers stay light.
   const pathname = usePathname();
-  // A page change after the first one means there is an earlier in-app page to go back to.
-  const firstPath = useRef(pathname);
+  // The page the app opened on (set once), for a chat's back arrow.
   useEffect(() => {
-    if (pathname !== firstPath.current) markNavigated();
+    if (pathname) setEntryPath(pathname);
   }, [pathname]);
   const isBackOffice = pathname?.startsWith('/miniapp/settings') ?? false;
   const dark = isBackOffice && (activeGroupRole === 'owner' || activeGroupRole === 'manager');

@@ -1,14 +1,13 @@
-// Whether this tab has changed pages inside the mini-app since it loaded. A module
-// variable lives through client-side navigations and is gone on a full load, which is
-// exactly the difference between "came from another screen" and "opened directly"
-// (a Telegram button): window.history.length cannot tell them apart in an in-app browser.
-let navigated = false;
+// The page the mini-app was opened on. A module variable is set once per full load
+// and lives through client-side navigations, so it is exactly the page with nothing
+// behind it (window.history.length cannot tell that in an in-app browser).
+let entryPath: string | null = null;
 
-/** Called by the mini-app layout when the page changed. */
-export function markNavigated(): void {
-  navigated = true;
+/** Called by the mini-app layout with the first page's path; later calls are ignored. */
+export function setEntryPath(path: string): void {
+  if (entryPath === null) entryPath = path;
 }
 
-export function hasNavigated(): boolean {
-  return navigated;
+export function getEntryPath(): string | null {
+  return entryPath;
 }
