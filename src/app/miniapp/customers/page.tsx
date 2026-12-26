@@ -11,8 +11,7 @@ import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { Input } from '@/components/ui/Input';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SendReminderSheet } from '@/components/ui/SendReminderSheet';
-import { MANUAL_REMINDERS_ENABLED } from '@/lib/features';
-import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircle, CheckSquare, Send, MessageCircle, MessageCircleOff, BellOff } from 'lucide-react';
+import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircle, CheckSquare, Square, Send, MessageCircle, MessageCircleOff, BellOff } from 'lucide-react';
 import { getInitial } from '@/lib/name-utils';
 import { HandlerPicker, type GroupMember } from '@/components/customers/HandlerPicker';
 import { PhonePicker } from '@/components/customers/PhonePicker';
@@ -302,6 +301,20 @@ export default function CustomersPage() {
     if (handlerUserId === meId) return t('customers.handler_me');
     return members.find((m) => m.userId === handlerUserId)?.name ?? t('customers.handler_unknown');
   }
+  // Select all takes every customer the list shows now (the search narrows it),
+  // except the opted-out ones, which can't be picked one by one either.
+  const selectable = filtered.filter((c) => !c.reminderOptOut);
+  const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.id));
+  function toggleSelectAll() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const c of selectable) {
+        if (allSelected) next.delete(c.id);
+        else next.add(c.id);
+      }
+      return next;
+    });
+  }
   const selectedPhoneCount = [...selected].reduce(
     (sum, id) => sum + (customers.find((c) => c.id === id)?.phones.length ?? 0),
     0
@@ -312,13 +325,24 @@ export default function CustomersPage() {
       <div className="flex justify-between items-center gap-2">
         <h1 className="text-xl font-bold tracking-tight">{t('customers.title')}</h1>
         <div className="flex items-center gap-2">
-          {/* Entering select mode is the only way into the bulk-send flow, so
-              gating this one button parks the whole path. */}
-          {MANUAL_REMINDERS_ENABLED && isAdmin && !showAdd && (
+          {/* Select mode is the way into sending the invitations. */}
+          {isAdmin && !showAdd && (
             selectMode ? (
-              <Button size="sm" variant="ghost" onClick={exitSelect}>
-                {t('reminders.cancel')}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={allSelected}
+                  disabled={selectable.length === 0}
+                  onClick={toggleSelectAll}
+                >
+                  {allSelected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+                  {t('reminders.select_all')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={exitSelect}>
+                  {t('reminders.cancel')}
+                </Button>
+              </>
             ) : (
               <Button size="sm" variant="ghost" onClick={() => setSelectMode(true)}>
                 <CheckSquare className="h-4 w-4" />

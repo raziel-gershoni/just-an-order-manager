@@ -27,7 +27,6 @@ import { t as translate } from '@/lib/i18n';
 import { cn, friendlyError } from '@/lib/utils';
 import { Plus, Banknote, Pencil, Repeat, Trash2, Check, X, MessageCircle, MessageCircleOff, Copy, UserPlus, Send, Navigation, CopyPlus, ChevronLeft } from 'lucide-react';
 import { formatWeekdayShort } from '@/lib/date-utils';
-import { MANUAL_REMINDERS_ENABLED } from '@/lib/features';
 import { buildWazeLink } from '@/lib/delivery';
 import Link from 'next/link';
 
@@ -394,7 +393,7 @@ export default function CustomerDetailPage() {
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-muted-foreground">{t('customers.phones')}</span>
             <div className="flex items-center gap-1">
-              {MANUAL_REMINDERS_ENABLED && isAdmin && customer.phones.length > 0 && (
+              {isAdmin && customer.phones.length > 0 && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -464,7 +463,7 @@ export default function CustomerDetailPage() {
                   {isAdmin && (
                     <PhoneMessagingButton state={messagingOf(p)} onClick={() => setMessagingFor(p.id)} />
                   )}
-                  {MANUAL_REMINDERS_ENABLED && isAdmin && p.hasWhatsapp && (
+                  {isAdmin && p.hasWhatsapp && (
                     <button
                       type="button"
                       aria-label={t('reminders.send')}
