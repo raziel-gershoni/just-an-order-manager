@@ -67,6 +67,13 @@ function displayOf(chat: { phone: string | null; profileName: string | null }, l
 
 // The subqueries name wa_chats.id in plain SQL: drizzle drops the table name from
 // a column in a one-table select, so ${waChats.id} would read the inner m.id.
+/** A list row shows a short line: at most this many characters (code points, so an emoji is never cut in half), then an ellipsis. */
+const PREVIEW_MAX = 100;
+function capPreview(text: string): string {
+  const chars = Array.from(text);
+  return chars.length <= PREVIEW_MAX ? text : chars.slice(0, PREVIEW_MAX).join('') + '…';
+}
+
 export async function listChats(groupId: number): Promise<ChatListItem[]> {
   const [rows, byNumber] = await Promise.all([
     db
@@ -88,7 +95,7 @@ export async function listChats(groupId: number): Promise<ChatListItem[]> {
     return {
       id: r.id,
       ...displayOf(r, (key && byNumber.get(key)) || []),
-      preview: r.last ? previewText(r.last) : '',
+      preview: r.last ? capPreview(previewText(r.last)) : '',
       lastMessageAt: r.lastMessageAt ? r.lastMessageAt.toISOString() : null,
       waiting: r.waitingSince !== null,
     };
@@ -143,16 +150,19 @@ export async function pollChat(
       lastInboundAt: waChats.lastInboundAt,
       waitingSince: waChats.waitingSince,
       now: dbNow,
+      latestIn: sql<number | null>`(select max(m.id) from ${waChatMessages} m where m.chat_id = ${chatId} and m.direction = 'in')`,
     })
     .from(waChats)
     .where(and(eq(waChats.id, chatId), eq(waChats.groupId, groupId)));
   if (!chat) return null;
 
-  const latestIn = sql`(select max(m.id) from ${waChatMessages} m where m.chat_id = ${chatId} and m.direction = 'in')`;
+  // Read once, with the chat row: a customer message that lands while the other
+  // statements run is neither marked read nor seen by this poll (the next one gets it).
+  const latestIn = chat.latestIn;
 
   const upsertView = db.execute(sql`
     insert into ${waChatViews} (chat_id, user_id, last_seen_at, typing_at, seen_through_id, seen_through_at)
-    values (${chatId}, ${user.id}, now(), ${input.typing ? sql`now()` : sql`null`}, ${latestIn}, case when ${latestIn} is null then null else now() end)
+    values (${chatId}, ${user.id}, now(), ${input.typing ? sql`now()` : sql`null`}, ${latestIn}::int, case when ${latestIn}::int is null then null else now() end)
     on conflict (chat_id, user_id) do update set
       last_seen_at = now(),
       typing_at = excluded.typing_at,
@@ -161,7 +171,7 @@ export async function pollChat(
 
   // One UPDATE claims the unread messages, so two viewers at once send one receipt.
   // marked_read_at is not a change the screen shows: updated_at stays as it is.
-  const claim = db
+  const claim = latestIn === null ? Promise.resolve() : db
     .update(waChatMessages)
     .set({ markedReadAt: sql`now()` })
     .where(and(eq(waChatMessages.chatId, chatId), eq(waChatMessages.direction, 'in'), sql`${waChatMessages.markedReadAt} is null`, sql`${waChatMessages.id} <= ${latestIn}`))
@@ -196,7 +206,6 @@ export async function pollChat(
       typing: sql<boolean>`coalesce(${waChatViews.typingAt} > now() - make_interval(secs => ${TYPING_SECONDS}), false)`,
       seenThroughId: waChatViews.seenThroughId,
       seenThroughAt: waChatViews.seenThroughAt,
-      latestIn: sql<number | null>`${latestIn}`,
     })
     .from(waChatViews)
     .innerJoin(users, eq(users.id, waChatViews.userId))
@@ -226,7 +235,7 @@ export async function pollChat(
     messages: messageRows.map(toView),
     others: presenceRows.filter((p) => p.here).map((p) => ({ name: p.name, typing: p.typing })),
     seenBy: presenceRows
-      .filter((p) => p.latestIn !== null && p.seenThroughId !== null && p.seenThroughId >= p.latestIn && p.seenThroughAt)
+      .filter((p) => latestIn !== null && p.seenThroughId !== null && p.seenThroughId >= latestIn && p.seenThroughAt)
       .map((p) => ({ name: p.name, at: p.seenThroughAt!.toISOString() })),
   };
 }
