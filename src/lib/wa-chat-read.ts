@@ -97,6 +97,7 @@ export async function listChats(groupId: number): Promise<ChatListItem[]> {
     return {
       id: r.id,
       ...displayOf(r, (key && byNumber.get(key)) || []),
+      phone: r.phone ? r.phone.replace(/\D/g, '') : null,
       preview: r.last ? capPreview(previewText(r.last)) : '',
       lastMessageAt: r.lastMessageAt ? r.lastMessageAt.toISOString() : null,
       waiting: r.waitingSince !== null,

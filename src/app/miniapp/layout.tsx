@@ -131,6 +131,7 @@ function AppProviders({ children }: { children: ReactNode }) {
                     customers: t('nav.customers', lang),
                     settings: t('nav.settings', lang),
                     deliveries: t('nav.deliveries', lang),
+                    chats: t('nav.chats', lang),
                   }}
                 />
               </>

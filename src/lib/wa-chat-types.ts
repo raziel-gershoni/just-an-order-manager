@@ -55,6 +55,8 @@ export interface ChatListItem {
   saved: boolean;
   /** Meta hides this customer's number (the chat is known only by an id). */
   hidden: boolean;
+  /** The number as bare digits (972…), for the list's search by digits; null when Meta hides it. */
+  phone: string | null;
   preview: string;
   lastMessageAt: string | null;
   waiting: boolean;

@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, ClipboardList, Users, Settings, Truck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { type LucideIcon, Home, ClipboardList, Users, Settings, Truck, MessagesSquare } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGroup } from '@/hooks/useGroup';
+import { useApi } from '@/hooks/useApi';
 
 const defaultTabs = [
   { href: '/miniapp', label: 'home', icon: Home },
@@ -13,18 +15,65 @@ const defaultTabs = [
   { href: '/miniapp/settings', label: 'settings', icon: Settings },
 ] as const;
 
+// Owners and managers also have the WhatsApp conversations, before settings.
+const staffTabs = [
+  defaultTabs[0],
+  defaultTabs[1],
+  defaultTabs[2],
+  { href: '/miniapp/chats', label: 'chats', icon: MessagesSquare },
+  defaultTabs[3],
+] as const;
+
 // Drivers only see the deliveries surface.
 const driverTabs = [
   { href: '/miniapp/deliveries', label: 'deliveries', icon: Truck },
 ] as const;
 
-export type TabKey = 'home' | 'orders' | 'customers' | 'settings' | 'deliveries';
+export type TabKey = 'home' | 'orders' | 'customers' | 'settings' | 'deliveries' | 'chats';
 
 export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
   const pathname = usePathname();
-  const { activeGroupRole } = useGroup();
-  const tabs = activeGroupRole === 'driver' ? driverTabs : defaultTabs;
+  const { activeGroupRole, activeGroupId } = useGroup();
+  const { apiFetch } = useApi();
+  const isStaff = activeGroupRole === 'owner' || activeGroupRole === 'manager';
+  const tabs = activeGroupRole === 'driver' ? driverTabs : isStaff ? staffTabs : defaultTabs;
+  const [waiting, setWaiting] = useState(0);
 
+  // The count of chats waiting for an answer: read on mount and whenever the
+  // page changes (no timer). Only owners and managers may read it, so a baker
+  // or driver never makes the request.
+  useEffect(() => {
+    if (!isStaff || !activeGroupId) return;
+    let alive = true;
+    apiFetch<{ count: number }>('/chats/waiting-count')
+      .then((d) => {
+        if (alive) setWaiting(d.count);
+      })
+      .catch((err) => {
+        console.error('[wa-chats] waiting count failed:', err);
+        if (alive) setWaiting(0);
+      });
+    return () => {
+      alive = false;
+    };
+    // apiFetch is a new function every render; its inputs are the group and the login.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaff, pathname, activeGroupId]);
+
+  return <BottomNavBar tabs={tabs} labels={labels} waiting={waiting} pathname={pathname} />;
+}
+
+export function BottomNavBar({
+  tabs,
+  labels,
+  waiting,
+  pathname,
+}: {
+  tabs: readonly { href: string; label: string; icon: LucideIcon }[];
+  labels: Record<TabKey, string>;
+  waiting: number;
+  pathname: string;
+}) {
   function isActive(href: string) {
     if (href === '/miniapp') return pathname === '/miniapp';
     return pathname.startsWith(href);
@@ -41,15 +90,26 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
               key={tab.href}
               href={tab.href}
               className={cn(
-                'relative flex flex-col items-center gap-0.5 px-3 py-1.5 text-xs transition-colors rounded-lg',
+                'relative flex min-w-0 flex-col items-center gap-0.5 py-1.5 text-xs transition-colors rounded-lg',
+                tabs.length > 4 ? 'flex-1 px-1' : 'px-3',
                 active ? 'text-primary font-medium' : 'text-muted-foreground'
               )}
             >
               {active && (
                 <span className="absolute -top-px left-1/2 -translate-x-1/2 h-[3px] w-7 rounded-b-full bg-primary" />
               )}
-              <Icon className={cn('h-5 w-5', active && 'stroke-[2.5]')} />
-              <span>{labels[tab.label as TabKey]}</span>
+              <span className="relative">
+                <Icon className={cn('h-5 w-5', active && 'stroke-[2.5]')} />
+                {tab.label === 'chats' && waiting > 0 && (
+                  <span
+                    aria-label={String(waiting)}
+                    className="absolute -top-2 -end-3.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none tabular-nums text-primary-foreground"
+                  >
+                    {waiting > 99 ? '99+' : waiting}
+                  </span>
+                )}
+              </span>
+              <span className="whitespace-nowrap">{labels[tab.label as TabKey]}</span>
             </Link>
           );
         })}

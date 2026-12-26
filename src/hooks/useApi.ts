@@ -68,5 +68,24 @@ export function useApi() {
     return res.json();
   }
 
-  return { apiFetch, apiUpload };
+  /** A binary answer (a chat's photo or file): the same headers as apiFetch, the same error on a non-ok answer. */
+  async function apiBlob(path: string): Promise<Blob> {
+    const headers: Record<string, string> = {};
+    if (initDataRaw) headers['Authorization'] = `tma ${initDataRaw}`;
+    if (activeGroupId) headers['X-Group-Id'] = String(activeGroupId);
+
+    const res = await fetch(`/api${path}`, { headers });
+
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ error: res.statusText }));
+      throw Object.assign(new Error(error.error || 'Request failed'), {
+        status: res.status,
+        ...(typeof error.code === 'string' ? { code: error.code } : {}),
+      });
+    }
+
+    return res.blob();
+  }
+
+  return { apiFetch, apiUpload, apiBlob };
 }
