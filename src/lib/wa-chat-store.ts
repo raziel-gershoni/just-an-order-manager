@@ -15,24 +15,54 @@ import { statusRank, type ChatContent, type ChatContext, type ChatStatus } from 
  * storeInbound does, so Meta retries the webhook.
  */
 
-/** The chat of this customer in this group: found by phone when there is one, else by BSUID; created when missing. */
+/**
+ * The chat of this customer in this group; created when missing. Found by
+ * phone, else by BSUID, and both keys are kept on the one chat: a chat found by
+ * one key learns the other when it is given. A key another chat already holds
+ * is never moved (logged at info); the two chats stay as they are.
+ */
 export async function chatIdFor(
   groupId: number,
   key: { phone: string | null; bsuid: string | null },
   profileName?: string | null
 ): Promise<number> {
   if (!key.phone && !key.bsuid) throw new Error('chatIdFor needs a phone or a bsuid');
-  const byPhone = !!key.phone;
-  const where = byPhone
-    ? and(eq(waChats.groupId, groupId), eq(waChats.phone, key.phone as string))
-    : and(eq(waChats.groupId, groupId), eq(waChats.bsuid, key.bsuid as string));
+  const { phone, bsuid } = key;
+  const find = async (col: 'phone' | 'bsuid', value: string) => {
+    const [row] = await db
+      .select({ id: waChats.id, phone: waChats.phone, bsuid: waChats.bsuid, profileName: waChats.profileName })
+      .from(waChats)
+      .where(and(eq(waChats.groupId, groupId), eq(waChats[col], value)))
+      .limit(1);
+    return row ?? null;
+  };
 
-  await db
-    .insert(waChats)
-    .values({ groupId, phone: byPhone ? key.phone : null, bsuid: byPhone ? null : key.bsuid })
-    .onConflictDoNothing();
-  const [chat] = await db.select({ id: waChats.id, profileName: waChats.profileName }).from(waChats).where(where).limit(1);
-  if (!chat) throw new Error(`wa chat not found after insert, group ${groupId}`);
+  let chat = phone ? await find('phone', phone) : null;
+  if (chat && bsuid && !chat.bsuid) {
+    // Only when no other chat of the group holds this BSUID (the unique index).
+    const filled = await db
+      .update(waChats)
+      .set({ bsuid })
+      .where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.bsuid = ${bsuid})`))
+      .returning({ id: waChats.id });
+    if (filled.length === 0) console.info(`[wa-chats] bsuid already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
+  }
+  if (!chat && bsuid) {
+    chat = await find('bsuid', bsuid);
+    if (chat && phone && !chat.phone) {
+      const filled = await db
+        .update(waChats)
+        .set({ phone })
+        .where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.phone = ${phone})`))
+        .returning({ id: waChats.id });
+      if (filled.length === 0) console.info(`[wa-chats] phone already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
+    }
+  }
+  if (!chat) {
+    await db.insert(waChats).values({ groupId, phone, bsuid }).onConflictDoNothing();
+    chat = (phone ? await find('phone', phone) : null) ?? (bsuid ? await find('bsuid', bsuid) : null);
+    if (!chat) throw new Error(`wa chat not found after insert, group ${groupId}`);
+  }
   if (profileName && profileName !== chat.profileName) {
     await db.update(waChats).set({ profileName }).where(eq(waChats.id, chat.id));
   }
@@ -163,14 +193,18 @@ export async function applyStatus(s: InboundStatus): Promise<void> {
   }
 }
 
-/** Staff decided the customer's last message needs no answer: the chat stops waiting, and a note says who. */
+/**
+ * Staff decided the customer's last message needs no answer: the chat stops
+ * waiting and a note says who. One statement, so a failure leaves neither half
+ * (the client has no interactive transactions).
+ */
 export async function markNoAnswerNeeded(chatId: number, userId: number): Promise<void> {
-  await db.insert(waChatMessages).values({
-    chatId,
-    direction: 'note',
-    source: 'app',
-    sentBy: userId,
-    content: { kind: 'no_answer_needed' },
-  });
-  await db.update(waChats).set(clearWaiting(userId)).where(eq(waChats.id, chatId));
+  const content: ChatContent = { kind: 'no_answer_needed' };
+  await db.execute(sql`
+    with note as (
+      insert into ${waChatMessages} (chat_id, direction, source, sent_by, content)
+      values (${chatId}, 'note', 'app', ${userId}, ${JSON.stringify(content)}::jsonb)
+    )
+    update ${waChats} set waiting_since = null, cleared_by = ${userId}, cleared_at = now()
+    where id = ${chatId}`);
 }
