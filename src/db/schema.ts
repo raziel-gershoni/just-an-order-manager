@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { StoredShabbatTimes } from '../lib/shabbat-view';
 import type { OrderButtonAction } from '../lib/order-buttons';
+import type { ChatContent, ChatStatus } from '../lib/wa-chat-types';
 
 // Ordered list controlling section order + visibility on the public site.
 export type SectionConfig = { key: string; visible: boolean };
@@ -646,6 +647,81 @@ export const waReplies = pgTable(
     uniqueIndex('wa_replies_tg_message_uniq').on(table.chatId, table.tgMessageId),
     uniqueIndex('wa_replies_wa_message_uniq').on(table.waMessageId),
   ]
+);
+
+// One WhatsApp conversation per customer number per bakery (src/lib/wa-chats.ts).
+// phone is Meta's form (digits, no +); bsuid is Meta's id for a customer whose
+// number it hides. waiting_since is set while the customer's last message is
+// unanswered.
+export const waChats = pgTable(
+  'wa_chats',
+  {
+    id: serial('id').primaryKey(),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id),
+    phone: varchar('phone', { length: 32 }),
+    bsuid: varchar('bsuid', { length: 128 }),
+    profileName: text('profile_name'),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    lastInboundAt: timestamp('last_inbound_at', { withTimezone: true }),
+    waitingSince: timestamp('waiting_since', { withTimezone: true }),
+    clearedBy: integer('cleared_by').references(() => users.id, { onDelete: 'set null' }),
+    clearedAt: timestamp('cleared_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('wa_chats_group_phone_uniq').on(table.groupId, table.phone),
+    uniqueIndex('wa_chats_group_bsuid_uniq').on(table.groupId, table.bsuid),
+    index('wa_chats_group_last_message_idx').on(table.groupId, table.lastMessageAt),
+  ]
+);
+
+// Every message of a conversation: the customer's, the bakery's (app, Telegram
+// reply, automatic template) and internal notes.
+export const waChatMessages = pgTable(
+  'wa_chat_messages',
+  {
+    id: serial('id').primaryKey(),
+    chatId: integer('chat_id')
+      .notNull()
+      .references(() => waChats.id, { onDelete: 'cascade' }),
+    direction: varchar('direction', { length: 4 }).$type<'in' | 'out' | 'note'>().notNull(),
+    source: varchar('source', { length: 10 }).$type<'customer' | 'auto' | 'app' | 'telegram'>().notNull(),
+    sentBy: integer('sent_by').references(() => users.id, { onDelete: 'set null' }),
+    content: jsonb('content').$type<ChatContent>().notNull(),
+    tgFileId: varchar('tg_file_id', { length: 256 }),
+    waMessageId: varchar('wa_message_id', { length: 128 }),
+    status: varchar('status', { length: 12 }).$type<ChatStatus>(),
+    errorCode: integer('error_code'),
+    markedReadAt: timestamp('marked_read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('wa_chat_messages_chat_wamid_uniq').on(table.chatId, table.waMessageId),
+    index('wa_chat_messages_wamid_idx').on(table.waMessageId),
+    index('wa_chat_messages_chat_id_idx').on(table.chatId, table.id),
+  ]
+);
+
+// Who has a conversation open: last_seen_at within seconds means "here",
+// typing_at "writing"; seen_through_* is how far that person has read.
+export const waChatViews = pgTable(
+  'wa_chat_views',
+  {
+    chatId: integer('chat_id')
+      .notNull()
+      .references(() => waChats.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+    typingAt: timestamp('typing_at', { withTimezone: true }),
+    seenThroughId: integer('seen_through_id'),
+    seenThroughAt: timestamp('seen_through_at', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.chatId, table.userId] })]
 );
 
 // The order buttons the bot has sent, one row per button on each message

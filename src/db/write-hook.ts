@@ -6,16 +6,42 @@
  * copy (src/lib/kitchen-sheet.ts) is marked stale from here.
  */
 
+// Chat tables (src/lib/wa-chats.ts): a message in or out, a read mark or a
+// typing dot is written many times a minute and nothing on the kitchen screen
+// shows it, so these writes must not mark its saved copy stale.
+const QUIET_TABLES = ['wa_chats', 'wa_chat_messages', 'wa_chat_views'];
+
+// Each write's keyword and the table name after it.
+const WRITE_TARGET =
+  /\b(?:(?:insert\s+into|delete\s+from|merge\s+into|truncate(?:\s+table)?)\s+(\S+)|update\s+(\S+)\s+set\b)/gi;
+
+function writeTargets(text: string): string[] {
+  return [...text.matchAll(WRITE_TARGET)].map((m) => m[1] ?? m[2]);
+}
+
+// "public"."wa_chats"("id") -> wa_chats
+function tableName(target: string): string {
+  const name = target.split('(')[0].replace(/"/g, '');
+  return name.slice(name.lastIndexOf('.') + 1);
+}
+
 // Comments and quoted text are blanked first, so a note that says "insert into
 // the bag" or a column called "deleted_at" can't read as a write. A false
 // positive costs one extra read; a false negative leaves a screen stale.
+// A statement whose every write target is a chat table is not a write for the
+// kitchen screen. The table names are read from the text with the double-quoted
+// identifiers kept (only comments and 'literals' blanked); any doubt counts as
+// a write.
 export function isWriteSql(text: string): boolean {
-  const bare = text
+  const noLiterals = text
     .replace(/--[^\n]*/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/'(?:[^']|'')*'/g, "''")
-    .replace(/"(?:[^"]|"")*"/g, '""');
-  return /\b(?:insert\s+into|update\s+\S+\s+set|delete\s+from|merge\s+into|truncate)\b/i.test(bare);
+    .replace(/'(?:[^']|'')*'/g, "''");
+  const blanked = writeTargets(noLiterals.replace(/"(?:[^"]|"")*"/g, '""'));
+  if (blanked.length === 0) return false;
+  const targets = writeTargets(noLiterals);
+  if (targets.length !== blanked.length) return true;
+  return !targets.every((t) => QUIET_TABLES.includes(tableName(t)));
 }
 
 type ThenableQuery = {
