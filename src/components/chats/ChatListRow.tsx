@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { t } from '@/lib/i18n';
+import { useT } from '@/hooks/useLang';
 import { chatTimeLabel } from '@/lib/wa-chat-list';
 import type { ChatListItem } from '@/lib/wa-chat-types';
 
@@ -13,6 +13,7 @@ const NUMBER_LIKE = /^[+\d][\d\s-]*$/;
  * ends the row. Same dashed rule between rows as the app's other lists.
  */
 export function ChatListRow({ chat, now, first }: { chat: ChatListItem; now: Date; first?: boolean }) {
+  const t = useT();
   const time = chatTimeLabel(chat.lastMessageAt, now);
   const numberOnly = !chat.saved && !chat.hidden && NUMBER_LIKE.test(chat.display);
   // A saved name needs no note. A number nobody saved says so; a hidden one says that

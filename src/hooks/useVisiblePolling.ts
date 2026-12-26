@@ -21,17 +21,19 @@ export function nextPollAction(s: PollState): 'wait' | 'fire' {
   return s.wasHidden || s.now >= s.dueAt ? 'fire' : 'wait';
 }
 
-const TICK_MS = 1000;
+/** Tells a running call whether its answer still counts: false after unmount or once `deps` changed. */
+export type IsCurrent = () => boolean;
 
 /**
  * Calls `fn` every `intervalMs` while the page is visible, one request at a
  * time. Returns to visible = one immediate call. Changing `deps` restarts it
- * (with an immediate call). `fn` owns its errors: a rejection is logged here
- * and never stops the polling. Nothing runs after unmount.
+ * (with an immediate call). `fn` owns its errors and should ignore an answer
+ * or an error once `isCurrent()` is false; a rejection is logged here and never
+ * stops the polling. Nothing runs after unmount.
  * `refreshNow` asks for an immediate call (after a send); it waits if one is in flight.
  */
 export function useVisiblePolling(
-  fn: () => Promise<void>,
+  fn: (isCurrent: IsCurrent) => Promise<void>,
   intervalMs: number,
   deps: unknown[]
 ): { refreshNow: () => void } {
@@ -68,15 +70,17 @@ export function useVisiblePolling(
         wasHidden = false;
         inFlight = true;
         dueAt = Date.now() + intervalMs;
-        fnRef.current()
+        fnRef.current(() => alive)
           .catch((err) => console.error('[poll] request failed:', err))
           .finally(() => {
             inFlight = false;
-            schedule(TICK_MS);
+            // One timer, for the next due time (at once when a refresh was asked for meanwhile).
+            schedule(Math.max(0, dueAt - Date.now()));
           });
         return;
       }
-      schedule(inFlight ? TICK_MS : Math.min(TICK_MS, Math.max(50, dueAt - Date.now())));
+      // Not due yet: one timer for the due time. While a call is in flight its end sets the timer.
+      if (!inFlight) schedule(Math.max(0, dueAt - Date.now()));
     }
 
     function onVisibility() {

@@ -47,6 +47,7 @@ export function ChatListView({
         <input
           className="w-full rounded-lg border border-input bg-card ps-9 pe-3 py-2.5 text-base outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 placeholder:text-muted-foreground/50"
           placeholder={t('chats.search')}
+          aria-label={t('chats.search_label')}
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />

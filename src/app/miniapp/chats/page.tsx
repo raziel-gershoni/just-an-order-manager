@@ -30,11 +30,26 @@ export default function ChatsPage() {
   const everLoaded = useRef(false);
   const warned = useRef(false);
 
+  // Another bakery's chats never show under this one: drop them the moment the bakery changes.
+  const [forGroup, setForGroup] = useState(activeGroupId);
+  if (forGroup !== activeGroupId) {
+    setForGroup(activeGroupId);
+    setChats([]);
+    setLoaded(false);
+    setFailed(false);
+    setQuery('');
+  }
+  useEffect(() => {
+    everLoaded.current = false;
+    warned.current = false;
+  }, [activeGroupId]);
+
   const { refreshNow } = useVisiblePolling(
-    async () => {
+    async (isCurrent) => {
       if (!allowed || !activeGroupId) return;
       try {
         const d = await apiFetch<{ chats: ChatListItem[] }>('/chats');
+        if (!isCurrent()) return;
         everLoaded.current = true;
         warned.current = false;
         setChats(d.chats);
@@ -42,6 +57,7 @@ export default function ChatsPage() {
         setLoaded(true);
         setFailed(false);
       } catch (err) {
+        if (!isCurrent()) return;
         console.error('[wa-chats] list load failed:', err);
         if (!everLoaded.current) {
           setFailed(true);

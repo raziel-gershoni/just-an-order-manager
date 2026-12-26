@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoadError } from '@/components/ui/LoadError';
 import { friendlyError } from '@/lib/utils';
+import { savedNumberMatches } from '@/lib/wa-chat-list';
 import { parseChatNumber } from '@/lib/wa-chat-types';
 
 interface SheetCustomer {
@@ -129,12 +130,11 @@ export function NewChatSheetView({
   const t = useT();
   const withNumbers = useMemo(() => chatNumbersOf(customers ?? []), [customers]);
   const q = search.trim().toLowerCase();
-  const qDigits = search.replace(/\D/g, '');
   const matches = withNumbers.filter(
     (c) =>
       q === '' ||
       c.name.toLowerCase().includes(q) ||
-      (qDigits !== '' && c.numbers.some((p) => p.phone.replace(/\D/g, '').includes(qDigits)))
+      c.numbers.some((p) => savedNumberMatches(p.phone, search))
   );
 
   return (
@@ -191,6 +191,7 @@ export function NewChatSheetView({
                 <input
                   className="w-full rounded-lg border border-input bg-card ps-9 pe-3 py-2.5 text-base outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 placeholder:text-muted-foreground/50"
                   placeholder={t('chats.new_customer_search')}
+                  aria-label={t('chats.new_customer_search_label')}
                   value={search}
                   onChange={(e) => onSearch(e.target.value)}
                 />

@@ -7,6 +7,7 @@ import { type LucideIcon, Home, ClipboardList, Users, Settings, Truck, MessagesS
 import { cn } from '@/lib/utils';
 import { useGroup } from '@/hooks/useGroup';
 import { useApi } from '@/hooks/useApi';
+import { useT } from '@/hooks/useLang';
 
 const defaultTabs = [
   { href: '/miniapp', label: 'home', icon: Home },
@@ -37,7 +38,9 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
   const { apiFetch } = useApi();
   const isStaff = activeGroupRole === 'owner' || activeGroupRole === 'manager';
   const tabs = activeGroupRole === 'driver' ? driverTabs : isStaff ? staffTabs : defaultTabs;
-  const [waiting, setWaiting] = useState(0);
+  // The count belongs to one bakery: it is kept with that bakery's id and read only for it.
+  const [counted, setCounted] = useState<{ groupId: number | null; count: number }>({ groupId: null, count: 0 });
+  const waiting = counted.groupId === activeGroupId ? counted.count : 0;
 
   // The count of chats waiting for an answer: read on mount and whenever the
   // page changes (no timer). Only owners and managers may read it, so a baker
@@ -47,11 +50,11 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
     let alive = true;
     apiFetch<{ count: number }>('/chats/waiting-count')
       .then((d) => {
-        if (alive) setWaiting(d.count);
+        if (alive) setCounted({ groupId: activeGroupId, count: d.count });
       })
       .catch((err) => {
         console.error('[wa-chats] waiting count failed:', err);
-        if (alive) setWaiting(0);
+        if (alive) setCounted({ groupId: activeGroupId, count: 0 });
       });
     return () => {
       alive = false;
@@ -74,6 +77,7 @@ export function BottomNavBar({
   waiting: number;
   pathname: string;
 }) {
+  const t = useT();
   function isActive(href: string) {
     if (href === '/miniapp') return pathname === '/miniapp';
     return pathname.startsWith(href);
@@ -101,12 +105,16 @@ export function BottomNavBar({
               <span className="relative">
                 <Icon className={cn('h-5 w-5', active && 'stroke-[2.5]')} />
                 {tab.label === 'chats' && waiting > 0 && (
-                  <span
-                    aria-label={String(waiting)}
-                    className="absolute -top-2 -end-3.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none tabular-nums text-primary-foreground"
-                  >
-                    {waiting > 99 ? '99+' : waiting}
-                  </span>
+                  <>
+                    <span className="sr-only">{t('chats.waiting_count').replace('{count}', String(waiting))}</span>
+                    <span
+                      aria-hidden="true"
+                      dir="ltr"
+                      className="absolute -top-2 -end-2 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-primary px-[3px] text-[9px] font-semibold leading-none tabular-nums text-primary-foreground ring-2 ring-card"
+                    >
+                      {waiting > 99 ? '99+' : waiting}
+                    </span>
+                  </>
                 )}
               </span>
               <span className="whitespace-nowrap">{labels[tab.label as TabKey]}</span>

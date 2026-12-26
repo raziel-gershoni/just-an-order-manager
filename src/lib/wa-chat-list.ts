@@ -1,5 +1,6 @@
 import { israelDateStr, addDaysStr } from './date-utils';
-import type { ChatListItem } from './wa-chat-types';
+import { t } from './i18n';
+import { parseChatNumber, type ChatListItem } from './wa-chat-types';
 
 // Client-safe helpers of the chat list: the time label of a row and the search.
 
@@ -18,7 +19,7 @@ export function chatTimeLabel(iso: string | null, now: Date): string {
   const day = israelDateStr(at);
   const today = israelDateStr(now);
   if (day === today) return clock.format(at);
-  if (day === addDaysStr(today, -1)) return 'אתמול';
+  if (day === addDaysStr(today, -1)) return t('chats.yesterday');
   const parts = dayPart.formatToParts(at);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return `${part('weekday')} ${part('day')}/${part('month')}`;
@@ -33,10 +34,21 @@ export function chatMatches(item: Pick<ChatListItem, 'display'> & { phone: strin
   const q = query.trim();
   if (q === '') return true;
   if (item.display.toLowerCase().includes(q.toLowerCase())) return true;
-  if (!item.phone) return false;
+  return item.phone !== null && digitsMatch(item.phone, q);
+}
+
+/** The digit rule of every number search: "050-123", "0501234" and "+972 50" are read against a 972… number. */
+function digitsMatch(phone: string, q: string): boolean {
   let digits = q.replace(/\D/g, '');
   if (digits === '') return false;
   if (digits.startsWith('00')) digits = digits.slice(2);
   else if (digits.startsWith('0')) digits = '972' + digits.slice(1);
-  return item.phone.includes(digits);
+  return phone.includes(digits);
+}
+
+/** A number as saved on a customer (any spelling) against what was typed, by the list's digit rule. */
+export function savedNumberMatches(stored: string, query: string): boolean {
+  if (query.trim() === '') return true;
+  const key = parseChatNumber(stored);
+  return key !== null && digitsMatch(key, query.trim());
 }
