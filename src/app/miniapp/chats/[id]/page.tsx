@@ -1,0 +1,315 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { MessagesSquare } from 'lucide-react';
+import { useApi } from '@/hooks/useApi';
+import { useGroup } from '@/hooks/useGroup';
+import { useT } from '@/hooks/useLang';
+import { useToast } from '@/hooks/useToast';
+import { useVisiblePolling } from '@/hooks/useVisiblePolling';
+import { ChatBottom } from '@/components/chats/ChatBottom';
+import { ChatComposer } from '@/components/chats/ChatComposer';
+import { ChatHeaderBar } from '@/components/chats/ChatHeaderBar';
+import { ChatInviteBar, type Occasion } from '@/components/chats/ChatInviteBar';
+import { ChatMedia } from '@/components/chats/ChatMedia';
+import { ChatThread } from '@/components/chats/ChatThread';
+import { SaveCustomerSheet } from '@/components/chats/SaveCustomerSheet';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadError } from '@/components/ui/LoadError';
+import { friendlyError } from '@/lib/utils';
+import type { ChatHeader, ChatMessageView, ChatPoll } from '@/lib/wa-chat-types';
+import {
+  composerMode, hasMoreOlder, highestId, inviteResultText, mergeMessages, nearBottom, optimisticDroppable,
+  presenceLine, sendFailureText, windowLine, type SendAnswer,
+} from '@/lib/wa-chat-view';
+
+const POLL_MS = 10_000;
+
+/** The text being sent, shown until the history has it. `answeredSeq` is set when the send's answer lands. */
+interface Pending {
+  text: string;
+  at: string;
+  answeredSeq: number | null;
+}
+
+function scroller(): HTMLElement {
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+}
+
+export default function ChatPage() {
+  const { activeGroupId, activeGroupRole } = useGroup();
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const allowed = activeGroupRole === 'owner' || activeGroupRole === 'manager';
+  // Bakers and drivers have no chats (the routes refuse them): a typed address sends them home.
+  const refused = activeGroupRole !== null && !allowed;
+  useEffect(() => {
+    if (refused) router.replace('/miniapp');
+  }, [refused, router]);
+  if (refused || !activeGroupId) return null;
+  // Another bakery's chat id means nothing here: the screen starts over (and the poll answers 404).
+  return <ChatScreen key={`${activeGroupId}:${params.id}`} chatId={Number(params.id)} />;
+}
+
+function ChatScreen({ chatId }: { chatId: number }) {
+  const { apiFetch } = useApi();
+  const t = useT();
+  const toast = useToast();
+  const [chat, setChat] = useState<ChatHeader | null>(null);
+  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  const [others, setOthers] = useState<ChatPoll['others']>([]);
+  const [seenBy, setSeenBy] = useState<ChatPoll['seenBy']>([]);
+  const [now, setNow] = useState(() => new Date());
+  const [hasMore, setHasMore] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [invite, setInvite] = useState<Occasion | null>(null);
+  const [inviteResult, setInviteResult] = useState<string | null>(null);
+  const [noAnswerBusy, setNoAnswerBusy] = useState(false);
+  const [showSave, setShowSave] = useState(false);
+
+  // What the poll needs without re-creating it.
+  const messagesRef = useRef<ChatMessageView[]>([]);
+  const sinceRef = useRef<string | null>(null);
+  const typingRef = useRef(false);
+  const pendingRef = useRef<Pending | null>(null);
+  const sendingRef = useRef(false);
+  const seq = useRef(0);
+  const everLoaded = useRef(false);
+  const warned = useRef(false);
+  const stick = useRef(true);
+  const atBottom = useRef(true);
+  const anchor = useRef<{ height: number; top: number } | null>(null);
+
+  const setPendingBoth = useCallback((p: Pending | null) => {
+    pendingRef.current = p;
+    setPending(p);
+  }, []);
+
+  useEffect(() => {
+    typingRef.current = text.trim() !== '';
+  }, [text]);
+
+  const { refreshNow } = useVisiblePolling(
+    async (isCurrent) => {
+      const started = ++seq.current;
+      const first = !everLoaded.current;
+      try {
+        const d = await apiFetch<ChatPoll>(`/chats/${chatId}/poll`, {
+          method: 'POST',
+          body: JSON.stringify({ afterId: highestId(messagesRef.current), since: sinceRef.current, typing: typingRef.current }),
+        });
+        if (!isCurrent()) return;
+        stick.current = first || nearBottom(scroller());
+        const next = mergeMessages(messagesRef.current, d.messages);
+        messagesRef.current = next;
+        sinceRef.current = d.serverTime;
+        everLoaded.current = true;
+        warned.current = false;
+        if (first) setHasMore(hasMoreOlder(d.messages.length));
+        setMessages(next);
+        setChat(d.chat);
+        setOthers(d.others);
+        setSeenBy(d.seenBy);
+        setNow(new Date());
+        setFailed(false);
+        const p = pendingRef.current;
+        if (p && optimisticDroppable(p.answeredSeq, started)) setPendingBoth(null);
+      } catch (err) {
+        if (!isCurrent()) return;
+        if ((err as { status?: number }).status === 404) {
+          console.warn('[wa-chats] chat not found:', chatId);
+          setNotFound(true);
+          return;
+        }
+        console.error('[wa-chats] chat poll failed:', err);
+        if (!everLoaded.current) setFailed(true);
+        else if (!warned.current) {
+          // The screen stays as it was; say so once, not every 10 seconds.
+          warned.current = true;
+          toast.error(t('chats.chat_refresh_failed'));
+        }
+      }
+    },
+    POLL_MS,
+    [chatId]
+  );
+
+  // Open at the bottom; stay there when new messages arrive only if the reader was there;
+  // after older messages are added, keep what was on screen where it was.
+  useLayoutEffect(() => {
+    const el = scroller();
+    if (anchor.current) {
+      el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.height);
+      anchor.current = null;
+    } else if (stick.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, pending, chat]);
+
+  // On Telegram iOS the page shrinks when the keyboard opens, late after focus: whoever was at the bottom stays there.
+  useEffect(() => {
+    const onScroll = () => {
+      atBottom.current = nearBottom(scroller());
+    };
+    const onResize = () => {
+      if (atBottom.current) requestAnimationFrame(() => (scroller().scrollTop = scroller().scrollHeight));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  async function send() {
+    const body = text;
+    if (sendingRef.current || body.trim() === '') return;
+    sendingRef.current = true;
+    setSending(true);
+    setSendError(null);
+    stick.current = true;
+    setPendingBoth({ text: body, at: new Date().toISOString(), answeredSeq: null });
+    setText('');
+    const restore = () => setText((cur) => (cur === '' ? body : `${body}\n${cur}`));
+    try {
+      const res = await apiFetch<SendAnswer>(`/chats/${chatId}/messages`, { method: 'POST', body: JSON.stringify({ text: body }) });
+      const answered = ++seq.current;
+      if (res.ok) {
+        setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered });
+      } else {
+        console.warn('[wa-chats] send refused:', res);
+        setSendError(sendFailureText(res));
+        restore();
+        // A refused send is in the history too: its bubble comes back with the next poll.
+        if (res.reason === 'refused') setPendingBoth({ text: body, at: pendingRef.current?.at ?? new Date().toISOString(), answeredSeq: answered });
+        else setPendingBoth(null);
+      }
+      refreshNow();
+    } catch (err) {
+      console.error('[wa-chats] send failed:', err);
+      // Unknown whether it went out: the text stays in the box, and the history says.
+      setPendingBoth(null);
+      restore();
+      setSendError(t('chats.send_unknown'));
+      refreshNow();
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  async function sendInvite(occasion: Occasion) {
+    if (!chat?.phone || invite !== null) return;
+    setInvite(occasion);
+    setInviteResult(null);
+    try {
+      const res = await apiFetch<{ sent: number; failed: number; skippedOptOut: number; skippedNoPhone?: number }>('/reminders/send', {
+        method: 'POST',
+        body: JSON.stringify({ occasion, phone: `+${chat.phone}` }),
+      });
+      setInviteResult(inviteResultText(res));
+    } catch (err) {
+      console.error('[wa-chats] invitation failed:', err);
+      setInviteResult(friendlyError(err, t('chats.invite_failed')));
+    } finally {
+      setInvite(null);
+      refreshNow();
+    }
+  }
+
+  async function noAnswer() {
+    setNoAnswerBusy(true);
+    try {
+      await apiFetch(`/chats/${chatId}/no-answer`, { method: 'POST' });
+      refreshNow();
+    } catch (err) {
+      console.error('[wa-chats] no-answer failed:', err);
+      toast.error(friendlyError(err, t('chats.no_answer_failed')));
+    } finally {
+      setNoAnswerBusy(false);
+    }
+  }
+
+  async function loadEarlier() {
+    const first = messagesRef.current[0]?.id;
+    if (first === undefined || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const d = await apiFetch<{ messages: ChatMessageView[] }>(`/chats/${chatId}/messages?beforeId=${first}`);
+      const el = scroller();
+      anchor.current = { height: el.scrollHeight, top: el.scrollTop };
+      stick.current = false;
+      const next = mergeMessages(messagesRef.current, d.messages);
+      messagesRef.current = next;
+      setMessages(next);
+      setHasMore(hasMoreOlder(d.messages.length));
+    } catch (err) {
+      console.error('[wa-chats] earlier messages failed:', err);
+      toast.error(friendlyError(err, t('chats.earlier_failed')));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  if (notFound) {
+    return (
+      <div className="space-y-4 p-5">
+        <Link href="/miniapp/chats" className="text-sm font-medium text-primary">{t('chats.back')}</Link>
+        <EmptyState icon={MessagesSquare} title={t('chats.chat_not_found')} />
+      </div>
+    );
+  }
+  if (failed && !chat) return <LoadError onRetry={refreshNow} />;
+  if (!chat) {
+    return (
+      <div className="space-y-2 p-5" aria-busy="true">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="h-14 animate-pulse rounded-xl bg-muted" />
+        ))}
+      </div>
+    );
+  }
+
+  const mode = composerMode(chat, now);
+  const typing = others.some((o) => o.typing);
+  const optimistic: ChatMessageView | null = pending
+    ? { id: -1, direction: 'out', source: 'app', sentByName: null, content: { kind: 'text', text: pending.text }, hasFile: false, status: 'sending', errorCode: null, createdAt: pending.at }
+    : null;
+
+  return (
+    <div className="chat-screen animate-fade-in">
+      <ChatHeaderBar chat={chat} presence={presenceLine(others)} typing={typing} onSave={() => setShowSave(true)} />
+      <div className="flex-1">
+        <ChatThread
+          messages={messages}
+          pending={optimistic}
+          now={now}
+          hasMore={hasMore}
+          loadingOlder={loadingOlder}
+          onEarlier={loadEarlier}
+          seenBy={seenBy}
+          renderMedia={(m, c) => <ChatMedia key={m.id} chatId={chatId} message={m} content={c} now={now} />}
+        />
+      </div>
+      <ChatBottom mode={mode} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy}>
+        {mode === 'text' ? (
+          <ChatComposer text={text} onText={setText} onSend={send} sending={sending} until={windowLine(chat.windowClosesAt, now)} error={sendError} />
+        ) : (
+          <ChatInviteBar optedOut={mode === 'invite_opted_out'} neverWrote={chat.windowClosesAt === null} sending={invite} result={inviteResult} onSend={sendInvite} />
+        )}
+      </ChatBottom>
+      {showSave && chat.phone && (
+        <SaveCustomerSheet phone={chat.phone} profileName={chat.profileName} onClose={() => setShowSave(false)} onSaved={refreshNow} />
+      )}
+    </div>
+  );
+}

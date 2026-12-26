@@ -21,8 +21,27 @@ export function nextPollAction(s: PollState): 'wait' | 'fire' {
   return s.wasHidden || s.now >= s.dueAt ? 'fire' : 'wait';
 }
 
+/**
+ * How long to wait after a call ends before the next one: until it is due, but
+ * at once when the page was hidden and came back while that call was still in
+ * flight (the return's refresh was held back, it must not wait a whole interval).
+ */
+export function delayAfterCall(s: { wasHidden: boolean; hidden: boolean; dueAt: number; now: number }): number {
+  if (s.wasHidden && !s.hidden) return 0;
+  return Math.max(0, s.dueAt - s.now);
+}
+
 /** Tells a running call whether its answer still counts: false after unmount or once `deps` changed. */
 export type IsCurrent = () => boolean;
+
+/** Runs `fn`; a synchronous throw becomes a rejection, so the caller's bookkeeping (in flight, next timer) always runs. */
+export function callSafely(fn: (isCurrent: IsCurrent) => Promise<void>, isCurrent: IsCurrent): Promise<void> {
+  try {
+    return fn(isCurrent);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
 
 /**
  * Calls `fn` every `intervalMs` while the page is visible, one request at a
@@ -70,12 +89,12 @@ export function useVisiblePolling(
         wasHidden = false;
         inFlight = true;
         dueAt = Date.now() + intervalMs;
-        fnRef.current(() => alive)
+        callSafely(fnRef.current, () => alive)
           .catch((err) => console.error('[poll] request failed:', err))
           .finally(() => {
             inFlight = false;
             // One timer, for the next due time (at once when a refresh was asked for meanwhile).
-            schedule(Math.max(0, dueAt - Date.now()));
+            schedule(delayAfterCall({ wasHidden, hidden: document.hidden, dueAt, now: Date.now() }));
           });
         return;
       }

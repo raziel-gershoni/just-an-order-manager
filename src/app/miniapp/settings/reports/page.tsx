@@ -7,6 +7,7 @@ import { useGroup } from '@/hooks/useGroup';
 import { useT } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
+import { downloadFromLink } from '@/lib/download-file';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ControlCenterTabs } from '@/components/ui/ControlCenterTabs';
 import { IncomeReportView } from '@/components/reports/IncomeReportView';
@@ -75,30 +76,10 @@ export default function ReportsPage() {
     if (!report) return;
     setDownloading(true);
     try {
-      const { url, fileName } = await apiFetch<{ url: string; fileName: string }>(
+      const link = await apiFetch<{ url: string; fileName: string }>(
         `/reports/income/token?year=${report.year}`
       );
-      const absolute = `${window.location.origin}${url}`;
-      // Inside Telegram an in-page download gets "opened", not saved; the native
-      // dialog is the only way to hand over a file.
-      const tg = (
-        window as unknown as {
-          Telegram?: { WebApp?: { downloadFile?: (p: { url: string; file_name: string }) => void } };
-        }
-      ).Telegram?.WebApp;
-      if (typeof tg?.downloadFile === 'function') {
-        tg.downloadFile({ url: absolute, file_name: fileName });
-        return;
-      }
-      // A browser follows the link; the file route answers with
-      // Content-Disposition: attachment, so the page stays where it is.
-      const a = document.createElement('a');
-      a.href = absolute;
-      a.download = fileName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      downloadFromLink(link);
     } catch (err) {
       console.error('[reports] download failed:', err);
       toast.error(t('reports.download_failed'));

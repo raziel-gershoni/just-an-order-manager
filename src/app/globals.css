@@ -292,3 +292,17 @@ html[data-keyboard='open'] .kb-lift {
 .border-status-delivered { border-inline-start: 3px solid var(--status-delivered); }
 .border-status-to_be_paid { border-inline-start: 3px solid var(--status-to_be_paid); }
 .border-status-cancelled { border-inline-start: 3px solid var(--status-cancelled); }
+
+/* A chat's screen: the answer bar is the last thing on the page, so the page's
+   bottom padding (room for the nav) is taken back, leaving the bar exactly on
+   top of the nav, or on the keyboard while it is open (see .sticky-save-bar). */
+.chat-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 3.5rem - env(safe-area-inset-bottom));
+  margin-bottom: calc(env(safe-area-inset-bottom) - 1.5rem);
+}
+html[data-keyboard='open'] .chat-screen {
+  min-height: calc(100dvh - var(--kb-inset, 0px));
+  margin-bottom: -5rem;
+}
