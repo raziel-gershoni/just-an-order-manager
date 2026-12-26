@@ -77,7 +77,7 @@ Eight new templates, all Hebrew (`he`), each with the same TEXT header the curre
 | inviteShabbat | `order_invite_shabbat` | MARKETING | `שלום עליכם! תרצו להזמין לחמים לכבוד שבת?` (owner's text) | none |
 | inviteWeekStart | `order_invite_week` | MARKETING | `שבוע טוב! תרצו להזמין לחמים לשבוע הקרוב?` (my call, mirroring the owner's old start-of-week template) | none |
 
-- The payment line, on its own line after the total: `תשלום בביט או בפייבוקס למספר {{n}}.` The full stop keeps the body from ending on a slot.
+- The payment line, on its own line after the total: `תשלום בביט או בפייבוקס למספר {{n}}. תודה!` Meta's editor refuses a body that ends on a slot even with a full stop after it, so the line ends in a word (changed 2026-12-26).
 - The new-order message needs no paid version: a new order is never paid when its message goes out (paying ahead is done afterwards, on the order screen).
 - Approving this spec approves submitting these eight. The UTILITY ones go in through WhatsApp Manager in Chrome; the MARKETING ones may use either route.
 - If Meta files a UTILITY one as marketing, stop and bring the options to the owner.
