@@ -23,3 +23,20 @@ export type ChatContent =
   | { kind: 'other'; type: string }
   | { kind: 'template'; template: string; params: string[] }
   | { kind: 'no_answer_needed' };
+
+/** Where an outgoing message came from: the app sends it automatically, or staff write it in the app or in Telegram. */
+export type ChatSource = 'auto' | 'app' | 'telegram';
+
+/** Who an outgoing message belongs to, for the chat history. */
+export interface ChatContext {
+  groupId: number;
+  source: ChatSource;
+  sentBy: number | null;
+}
+
+const STATUS_RANK: Record<ChatStatus, number> = { sending: 0, sent: 1, delivered: 2, read: 3, failed: 4, refused: 5 };
+
+/** How far a message got: a status only ever moves to a higher rank. */
+export function statusRank(s: ChatStatus): number {
+  return STATUS_RANK[s];
+}

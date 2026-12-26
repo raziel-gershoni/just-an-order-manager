@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkWhatsAppSignature, isValidVerifyToken } from '@/lib/whatsapp-signature';
 import { parseMessagesValue, parseStatusesValue, parseErrorsValue, last4 } from '@/lib/whatsapp-inbound';
 import { handleReplyStatus } from '@/lib/wa-replies';
+import { applyStatus } from '@/lib/wa-chat-store';
 import { handleInboundMessage } from '@/lib/whatsapp-inbound-handler';
 
 // A forwarded video is downloaded from Meta and uploaded to Telegram inside the
@@ -91,6 +92,8 @@ export async function POST(req: NextRequest) {
         } else {
           console.info('[wa-webhook] status', line);
         }
+        // Every status moves the chat history's ticks (never throws).
+        await applyStatus(s);
       }
       for (const e of parseErrorsValue(value)) {
         console.error('[wa-webhook] webhook error', { account: accountId, ...e });
