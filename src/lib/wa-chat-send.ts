@@ -6,13 +6,11 @@ import { notifyWhatsAppReplied, staffChatIds, waSenderLine } from './notificatio
 import { sendWhatsAppText } from './whatsapp';
 import { recordForwardCopies } from './wa-forward-copies';
 import { last4 } from './whatsapp-inbound';
-
-/** Meta's limit for one text message. */
-export const CHAT_TEXT_MAX = 4096;
+import { CHAT_TEXT_MAX } from './wa-chat-types';
 
 export type SendChatTextResult =
   | { ok: true }
-  | { ok: false; code: number | null; reason: 'not_found' | 'hidden_number' | 'too_long' | 'refused' };
+  | { ok: false; code: number | null; reason: 'not_found' | 'hidden_number' | 'empty' | 'too_long' | 'refused' };
 
 /** True when the chat exists in this group. */
 export async function chatInGroup(chatId: number, groupId: number): Promise<boolean> {
@@ -39,6 +37,8 @@ export async function sendChatText(
     .where(and(eq(waChats.id, chatId), eq(waChats.groupId, groupId)));
   if (!chat) return { ok: false, code: null, reason: 'not_found' };
   if (!chat.phone) return { ok: false, code: null, reason: 'hidden_number' };
+  // The text itself is sent as typed; only a text with nothing visible in it is refused.
+  if (text.trim() === '') return { ok: false, code: null, reason: 'empty' };
   if (text.length > CHAT_TEXT_MAX) return { ok: false, code: null, reason: 'too_long' };
 
   const res = await sendWhatsAppText(chat.phone, text, { groupId, source: 'app', sentBy: user.id });
@@ -48,7 +48,7 @@ export async function sendChatText(
   }
 
   try {
-    await copyToStaff(chat as { id: number; phone: string; profileName: string | null; bsuid: string | null }, groupId, user, text);
+    await copyToStaff(chat, chat.phone, groupId, user, text);
   } catch (err) {
     console.error(`[wa-chats] Telegram copies of an app answer failed, chat ${chatId}:`, err);
   }
@@ -61,7 +61,8 @@ export async function sendChatText(
  * message has nothing to hang them on: no copies.
  */
 async function copyToStaff(
-  chat: { id: number; phone: string; profileName: string | null; bsuid: string | null },
+  chat: { id: number; profileName: string | null; bsuid: string | null },
+  phone: string,
   groupId: number,
   user: { id: number; name: string; telegramId: string },
   text: string
@@ -76,8 +77,8 @@ async function copyToStaff(
   const others = (await staffChatIds(groupId)).filter((c) => c !== user.telegramId);
   if (others.length === 0) return;
 
-  const customers = (await findCustomersByPhone(chat.phone)).filter((c) => c.groupId === groupId).map((c) => ({ id: c.id, name: c.name }));
-  const senderLine = waSenderLine({ phone: chat.phone, bsuid: chat.bsuid, name: chat.profileName }, customers);
+  const customers = (await findCustomersByPhone(phone)).filter((c) => c.groupId === groupId).map((c) => ({ id: c.id, name: c.name }));
+  const senderLine = waSenderLine({ phone, bsuid: chat.bsuid, name: chat.profileName }, customers);
   const delivered = await notifyWhatsAppReplied(groupId, others, { replierName: user.name, senderLine, text });
   await recordForwardCopies(
     delivered.map((d) => ({
@@ -85,7 +86,7 @@ async function copyToStaff(
       messageId: d.messageId,
       groupId,
       inboundMessageId: latest.wamid!,
-      waPhone: chat.phone,
+      waPhone: phone,
       customerId: customers.length === 1 ? customers[0].id : null,
       senderLine,
     }))

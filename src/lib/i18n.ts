@@ -1081,6 +1081,7 @@ const translations: Record<string, string> = {
   'chats.preview_other': 'הודעה מסוג שלא נתמך',
   'chats.err_bad_number': 'המספר אינו תקין. אפשר להקליד מספר ישראלי, או מספר מחו״ל שמתחיל ב־+ וקידומת המדינה',
   'chats.err_hidden_number': 'המספר של הלקוח מוסתר, אי אפשר לכתוב לו מכאן',
+  'chats.err_empty': 'אי אפשר לשלוח הודעה ריקה',
   'chats.err_too_long': 'ההודעה ארוכה מדי: עד 4096 תווים',
   'chats.err_window_closed': 'עברו יותר מ־24 שעות מההודעה האחרונה של הלקוח. עכשיו אפשר לשלוח רק הזמנה',
   'chats.err_refused': 'ההודעה לא נשלחה (שגיאה {code})',

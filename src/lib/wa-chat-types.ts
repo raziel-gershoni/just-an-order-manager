@@ -8,6 +8,9 @@ import { normalizePhoneNumber } from './phone-links';
 // this file never pulls the server module into the browser).
 export type MediaKind = 'image' | 'video' | 'document' | 'voice' | 'audio' | 'sticker';
 
+/** Meta's limit for one text message; the chat screen and the send route share it. */
+export const CHAT_TEXT_MAX = 4096;
+
 export type ChatStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'refused';
 
 export type ChatContent =
