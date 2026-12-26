@@ -30,6 +30,7 @@ This is the production order system for a real Israeli bakery. Staff take, price
 - **Deliveries with a driver role** — delivery addresses, per-city routing, and a dedicated driver view.
 - **Customer WhatsApp messages** — new-order, ready and weekly-order messages with the total and where to pay, plus Shabbat and week-ahead invitations the owner sends from the customer list, via the WhatsApp Business Cloud API.
 - **Customer WhatsApp messages in Telegram** — what customers send to the bakery's WhatsApp number (text, photos, voice notes, files, locations) is forwarded to the owner and managers, with the customer's name and a button to open them; replying to the forward in Telegram answers the customer from the bakery's number.
+- **WhatsApp conversations in the app** — owners and managers get a chats tab with every customer conversation (photos, voice notes, files and locations included), who is writing, who has seen a message, and what still waits for an answer; they reply from the app and the customer sees it from the bakery's number.
 - **Recipes** — per-bread recipes and ingredient lists, surfaced to bakers alongside the day's orders.
 - **Public SEO site** — a per-bakery marketing page with the live price list, sitemap, robots, Schema.org JSON-LD, and Open Graph / Twitter images.
 - **Multi-tenant & role-based** — groups with owner / manager / baker / driver roles and an invite flow, so each tenant's data and capabilities stay isolated.

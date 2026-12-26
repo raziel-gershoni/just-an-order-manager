@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
+import { useOpenChat } from '@/hooks/useOpenChat';
 import { useT, useLang } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
 import { Card } from '@/components/ui/Card';
@@ -58,6 +59,7 @@ export default function CustomerDetailPage() {
   const { apiFetch } = useApi();
   const { activeGroupRole } = useGroup();
   const isAdmin = (activeGroupRole === 'owner' || activeGroupRole === 'manager');
+  const { openChat, opening: openingChat } = useOpenChat();
   const t = useT();
   const lang = useLang();
   const toast = useToast();
@@ -480,15 +482,27 @@ export default function CustomerDetailPage() {
                       a call button can't work where this app is actually used.
                       Tapping the number copies it, which is the same outcome. */}
                   {p.hasWhatsapp ? (
-                    <a
-                      href={`https://wa.me/${toIntlPhone(p.phone)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="WhatsApp"
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98]"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                    </a>
+                    isAdmin ? (
+                      <button
+                        type="button"
+                        aria-label="WhatsApp"
+                        disabled={openingChat}
+                        onClick={() => openChat(p.phone)}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98] disabled:opacity-50"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <a
+                        href={`https://wa.me/${toIntlPhone(p.phone)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="WhatsApp"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98]"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                      </a>
+                    )
                   ) : (
                     // For owners and managers the state button beside it already
                     // says so; a second crossed-out icon would only repeat it.

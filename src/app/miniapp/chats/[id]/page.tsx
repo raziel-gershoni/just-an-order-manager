@@ -183,8 +183,12 @@ function ChatScreen({ chatId }: { chatId: number }) {
     const onScroll = () => {
       atBottom.current = nearBottom(scroller());
     };
+    let frame = 0;
     const onResize = () => {
-      if (atBottom.current) requestAnimationFrame(() => (scroller().scrollTop = scroller().scrollHeight));
+      if (atBottom.current) {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => (scroller().scrollTop = scroller().scrollHeight));
+      }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize);
@@ -192,6 +196,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
     if (bar.current) ro?.observe(bar.current);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);

@@ -1,5 +1,6 @@
 import { addDaysStr, israelDateStr } from './date-utils';
 import { t } from './i18n';
+import type { GroupRole } from '@/hooks/useGroup';
 import type { ChatHeader, ChatMessageView, MediaKind } from './wa-chat-types';
 
 // Client-safe decisions of the chat screen, kept out of the components so they
@@ -260,4 +261,9 @@ export function clearedFetch(f: MediaFetch, fileInfoChanged: boolean): MediaFetc
 /** The chat id from the address, or null when it is not a positive whole number. */
 export function validChatId(raw: string | undefined): number | null {
   return raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
+}
+
+/** What a WhatsApp button does: owners and managers open the bakery's chat, everyone else (and a role still loading) keeps the wa.me link. */
+export function chatButtonTarget(role: GroupRole | null): 'chat' | 'wa' {
+  return role === 'owner' || role === 'manager' ? 'chat' : 'wa';
 }

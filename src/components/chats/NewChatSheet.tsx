@@ -1,14 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { MessageCircle, Search } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoadError } from '@/components/ui/LoadError';
-import { friendlyError } from '@/lib/utils';
+import { useOpenChat } from '@/hooks/useOpenChat';
 import { savedNumberMatches } from '@/lib/wa-chat-list';
 import { parseChatNumber } from '@/lib/wa-chat-types';
 
@@ -35,10 +34,9 @@ export function chatNumbersOf(customers: SheetCustomer[]) {
 export function NewChatSheet({ onClose }: { onClose: () => void }) {
   const { apiFetch } = useApi();
   const t = useT();
-  const router = useRouter();
   const [number, setNumber] = useState('');
-  const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { openChat, opening } = useOpenChat({ onOpened: onClose, onError: setError });
   const [customers, setCustomers] = useState<SheetCustomer[] | null>(null);
   const [customersFailed, setCustomersFailed] = useState(false);
   const [search, setSearch] = useState('');
@@ -64,21 +62,8 @@ export function NewChatSheet({ onClose }: { onClose: () => void }) {
       setError(t('chats.err_bad_number'));
       return;
     }
-    setOpening(true);
     setError(null);
-    try {
-      const { id } = await apiFetch<{ id: number }>('/chats', {
-        method: 'POST',
-        body: JSON.stringify({ phone: raw }),
-      });
-      router.push(`/miniapp/chats/${id}`);
-      onClose();
-    } catch (e) {
-      console.error('[wa-chats] open chat failed:', e);
-      const code = (e as { code?: string }).code;
-      setError(code === 'bad_number' ? t('chats.err_bad_number') : friendlyError(e, t('chats.new_failed')));
-      setOpening(false);
-    }
+    await openChat(raw);
   }
 
   return (

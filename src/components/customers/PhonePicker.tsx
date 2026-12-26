@@ -26,10 +26,13 @@ export interface PickablePhone {
 export function PhonePicker({
   customerName,
   phones,
+  onPick,
   onClose,
 }: {
   customerName: string;
   phones: PickablePhone[];
+  /** When given, a number is a button that calls this (the bakery's chat) instead of a wa.me link. */
+  onPick?: (phone: PickablePhone) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -49,15 +52,9 @@ export function PhonePicker({
           {phones.map((p) => {
             const href = waHref(p.phone);
             if (!href) return null;
-            return (
-              <a
-                key={p.id}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onClose}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start transition-colors hover:bg-muted/50"
-              >
+            const cls = 'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start transition-colors hover:bg-muted/50';
+            const content = (
+              <>
                 <MessageCircle className="h-4 w-4 shrink-0 text-success" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
@@ -73,6 +70,23 @@ export function PhonePicker({
                 {p.notify === false && (
                   <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
                 )}
+              </>
+            );
+            return onPick ? (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  onPick(p);
+                  onClose();
+                }}
+                className={cls}
+              >
+                {content}
+              </button>
+            ) : (
+              <a key={p.id} href={href} target="_blank" rel="noopener noreferrer" onClick={onClose} className={cls}>
+                {content}
               </a>
             );
           })}

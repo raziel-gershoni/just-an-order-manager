@@ -14,6 +14,8 @@ import { SendReminderSheet } from '@/components/ui/SendReminderSheet';
 import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircle, CheckSquare, Square, Send, MessageCircle, MessageCircleOff, BellOff } from 'lucide-react';
 import { getInitial } from '@/lib/name-utils';
 import { HandlerPicker, type GroupMember } from '@/components/customers/HandlerPicker';
+import { useOpenChat } from '@/hooks/useOpenChat';
+import { chatButtonTarget } from '@/lib/wa-chat-view';
 import { PhonePicker } from '@/components/customers/PhonePicker';
 import { waHref, openExternal } from '@/lib/phone-links';
 import { daysAgoFromCount } from '@/lib/date-utils';
@@ -88,6 +90,8 @@ export default function CustomersPage() {
   const { apiFetch } = useApi();
   const { activeGroupId, activeGroupRole } = useGroup();
   const isAdmin = (activeGroupRole === 'owner' || activeGroupRole === 'manager');
+  const opensChat = chatButtonTarget(activeGroupRole) === 'chat';
+  const { openChat, opening: openingChat } = useOpenChat();
   const t = useT();
   const lang = useLang();
   const toast = useToast();
@@ -214,6 +218,10 @@ export default function CustomersPage() {
     // intervening tap. Two is a real question — both customers who have two
     // have labelled them — so it opens the picker.
     if (list.length === 1) {
+      if (opensChat) {
+        openChat(list[0].phone);
+        return;
+      }
       const href = waHref(list[0].phone);
       if (href) openExternal(href);
       return;
@@ -553,6 +561,7 @@ export default function CustomersPage() {
                               : `WhatsApp · ${c.name}`
                           }
                           title={allSilenced(c) ? t('customers.notify_off') : undefined}
+                          disabled={openingChat}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -609,6 +618,7 @@ export default function CustomersPage() {
         <PhonePicker
           customerName={phonePicked.name}
           phones={dialable(phonePicked)}
+          onPick={opensChat ? (p) => openChat(p.phone) : undefined}
           onClose={() => setPhonePickerFor(null)}
         />
       )}
