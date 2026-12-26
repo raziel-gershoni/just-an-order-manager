@@ -143,7 +143,7 @@ export async function handleInboundMessage(item: InboundItem): Promise<void> {
     }
 
     const file = await loadFile(item);
-    const { sent, failed } = await notifyWhatsAppMessage(targets, { sender, content, file });
+    const { sent, failed } = await notifyWhatsAppMessage(targets, { messageId: item.messageId, sender, content, file });
     console.info('[wa-webhook] forwarded', { ...log, type: content.kind, groups: targets.length, matched: customers.length, sent, failed });
     await markForwarded(item.messageId);
   } catch (err) {

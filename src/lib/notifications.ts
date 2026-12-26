@@ -14,6 +14,7 @@ import { siteBaseUrl } from './site-url';
 import { orderStaffSummary } from './order-staff-summary';
 import { bakeDayOf } from './bake-day';
 import type { InboundContent, InboundItem, MediaKind } from './whatsapp-inbound';
+import { recordForwardCopies, type ForwardCopy } from './wa-forward-copies';
 import type { InlineKeyboardMarkup } from 'grammy/types';
 import {
   deliveredMessage,
@@ -792,6 +793,8 @@ export type ForwardedFile =
   | { state: 'unavailable' };
 
 export interface WhatsAppForward {
+  /** Meta's id of the message (wamid), which its Telegram copies are recorded under. */
+  messageId: string;
   sender: InboundItem['sender'];
   content: InboundContent;
   /** Null for a message without a file. Fetched once, shared by every recipient. */
@@ -955,26 +958,26 @@ async function sendForwardedFile(
   content: Extract<InboundContent, { kind: 'media' }>,
   file: Extract<ForwardedFile, { state: 'ready' }>,
   opts: { caption: string; parse_mode: 'HTML'; reply_markup?: InlineKeyboard }
-): Promise<void> {
+): Promise<number> {
   const api = getBot().api;
   const name = fileName(content.media, content.filename, file.mimeType ?? content.mimeType);
   const input = () => new InputFile(file.bytes, name);
   const mime = (file.mimeType ?? content.mimeType ?? '').toLowerCase();
   try {
     switch (content.media) {
-      case 'image': await api.sendPhoto(chatId, input(), opts); return;
-      case 'video': await api.sendVideo(chatId, input(), opts); return;
+      case 'image': return (await api.sendPhoto(chatId, input(), opts)).message_id;
+      case 'video': return (await api.sendVideo(chatId, input(), opts)).message_id;
       case 'voice':
-        if (mime.startsWith('audio/ogg')) { await api.sendVoice(chatId, input(), opts); return; }
-        await api.sendAudio(chatId, input(), opts); return;
-      case 'audio': await api.sendAudio(chatId, input(), opts); return;
+        if (mime.startsWith('audio/ogg')) return (await api.sendVoice(chatId, input(), opts)).message_id;
+        return (await api.sendAudio(chatId, input(), opts)).message_id;
+      case 'audio': return (await api.sendAudio(chatId, input(), opts)).message_id;
       case 'document':
       case 'sticker': break;
     }
   } catch (err) {
     console.warn(`[wa-webhook] Telegram refused the ${content.media}, sending it as a document:`, describeSendError(err));
   }
-  await api.sendDocument(chatId, input(), opts);
+  return (await api.sendDocument(chatId, input(), opts)).message_id;
 }
 
 /**
@@ -993,31 +996,34 @@ function withRecipientsLine(plan: ForwardPlan, line: string): ForwardPlan {
   return { ...plan, tail: line.trim() };
 }
 
-async function deliverForward(chatId: string, msg: WhatsAppForward, plan: ForwardPlan): Promise<void> {
+/** Sends one recipient's copy; the ids of every Telegram message it became, so a reply to any of them is answered. */
+async function deliverForward(chatId: string, msg: WhatsAppForward, plan: ForwardPlan): Promise<number[]> {
   const api = getBot().api;
+  const ids: number[] = [];
   let keyboard = plan.keyboard;
   for (const part of plan.parts) {
-    await api.sendMessage(chatId, part, { parse_mode: 'HTML', reply_markup: keyboard });
+    ids.push((await api.sendMessage(chatId, part, { parse_mode: 'HTML', reply_markup: keyboard })).message_id);
     keyboard = undefined;
   }
   if (plan.fileCaption !== null && msg.content.kind === 'media' && msg.file?.state === 'ready') {
-    await sendForwardedFile(chatId, msg.content, msg.file, {
+    ids.push(await sendForwardedFile(chatId, msg.content, msg.file, {
       caption: plan.fileCaption,
       parse_mode: 'HTML',
       reply_markup: keyboard,
-    });
+    }));
   }
   if (msg.content.kind === 'location') {
-    await api.sendLocation(chatId, msg.content.latitude, msg.content.longitude);
+    ids.push((await api.sendLocation(chatId, msg.content.latitude, msg.content.longitude)).message_id);
   }
   if (plan.tail) {
     // The content already arrived: a failed who-got-it line must not count the owner as failed.
     try {
-      await api.sendMessage(chatId, plan.tail, { parse_mode: 'HTML' });
+      ids.push((await api.sendMessage(chatId, plan.tail, { parse_mode: 'HTML' })).message_id);
     } catch (err) {
       console.error(`[wa-webhook] recipients line to chatId ${chatId} failed:`, describeSendError(err));
     }
   }
+  return ids;
 }
 
 /**
@@ -1032,7 +1038,7 @@ export async function notifyWhatsAppMessage(
   targets: WhatsAppForwardTarget[],
   msg: WhatsAppForward
 ): Promise<{ sent: number; failed: number }> {
-  type Job = { chatId: string; name: string; plan: ForwardPlan; lang: Lang };
+  type Job = { chatId: string; name: string; plan: ForwardPlan; lang: Lang; copy: Omit<ForwardCopy, 'messageId'> };
   // Per group: the others first, the owner's copy after, naming who got it.
   const groups: { others: Job[]; owners: Job[] }[] = [];
   for (const target of targets) {
@@ -1041,7 +1047,14 @@ export async function notifyWhatsAppMessage(
       console.warn(`[wa-webhook] group ${target.groupId} has no owner or manager to forward to`);
     }
     const plan = planForward(msg, target);
-    const jobs = recipients.map((r) => ({ chatId: r.chatId, name: r.name, plan, lang: r.language, isOwner: r.isOwner }));
+    const copy = {
+      groupId: target.groupId,
+      inboundMessageId: msg.messageId,
+      waPhone: msg.sender.phone,
+      customerId: target.customers.length === 1 ? target.customers[0].id : null,
+      senderLine: senderLine(msg.sender, target.customers),
+    };
+    const jobs = recipients.map((r) => ({ chatId: r.chatId, name: r.name, plan, lang: r.language, isOwner: r.isOwner, copy: { ...copy, chatId: r.chatId } }));
     groups.push({ others: jobs.filter((j) => !j.isOwner), owners: jobs.filter((j) => j.isOwner) });
   }
 
@@ -1053,6 +1066,7 @@ export async function notifyWhatsAppMessage(
 
   let sent = 0;
   let failed = 0;
+  const copies: ForwardCopy[] = [];
   const run = async (jobs: Job[], planOf: (j: Job) => ForwardPlan) => {
     const results = await Promise.allSettled(jobs.map((j) => deliverForward(j.chatId, msg, planOf(j))));
     const reached: string[] = [];
@@ -1061,6 +1075,7 @@ export async function notifyWhatsAppMessage(
       if (res.status === 'fulfilled') {
         sent += 1;
         reached.push(jobs[i].name);
+        for (const messageId of res.value) copies.push({ ...jobs[i].copy, messageId });
       } else {
         failed += 1;
         missed.push(jobs[i].name);
@@ -1073,6 +1088,7 @@ export async function notifyWhatsAppMessage(
   await Promise.all(
     groups.map((g, i) => run(g.owners, (j) => withRecipientsLine(j.plan, recipientsLine(seen[i].reached, seen[i].missed, j.lang))))
   );
+  await recordForwardCopies(copies);
   if (sent === 0 && failed > 0) {
     throw new Error(`[wa-webhook] the forward reached none of ${failed} recipient(s)`);
   }
