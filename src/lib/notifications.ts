@@ -607,7 +607,7 @@ export async function notifyCustomerWhatsApp(
   if (!customerPhones || customerPhones.length === 0) return;
   await Promise.allSettled(
     customerPhones.map((p) => sendWhatsAppTemplate(p, templateName, 'he', params, undefined, {
-      chat: { groupId, source: 'auto', sentBy: null },
+      chat: { groupId, source: 'auto', sentBy: null, answers: false },
     }))
   );
 }

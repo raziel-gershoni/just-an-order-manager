@@ -1,7 +1,7 @@
 -- IF NOT EXISTS throughout: the migrator runs these one by one, outside a
 -- transaction, so a deploy that died halfway must be able to run them again.
 --
--- One WhatsApp conversation per customer number per bakery (src/lib/wa-chats.ts).
+-- One WhatsApp conversation per customer number per bakery (src/lib/wa-chat-store.ts).
 -- The number is stored in the form Meta uses (digits, no +); bsuid is Meta's
 -- username id for a customer whose number it hides.
 CREATE TABLE IF NOT EXISTS "wa_chats" (
@@ -13,8 +13,6 @@ CREATE TABLE IF NOT EXISTS "wa_chats" (
 	"last_message_at" timestamp with time zone,
 	"last_inbound_at" timestamp with time zone,
 	"waiting_since" timestamp with time zone,
-	"cleared_by" integer REFERENCES "users"("id") ON DELETE SET NULL,
-	"cleared_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -37,6 +35,7 @@ CREATE TABLE IF NOT EXISTS "wa_chat_messages" (
 	"wa_message_id" varchar(128),
 	"status" varchar(12),
 	"error_code" integer,
+	"answers_through_id" integer,
 	"marked_read_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL

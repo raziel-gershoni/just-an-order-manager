@@ -76,8 +76,42 @@ export async function chatIdFor(
   return chat.id;
 }
 
-/** A staff send (not the automatic ones) answers the customer: the chat stops waiting, with who did it. */
-const clearWaiting = (by: number | null) => ({ waitingSince: null, clearedBy: by, clearedAt: sql`now()` });
+/**
+ * What the staff member has seen of the chat: their own view row's
+ * seen_through_id when they have one, else the chat's latest customer message.
+ * The one answer an app send or a no-answer note gives is "through" this id.
+ * Null when there is nothing to answer.
+ */
+const answersThroughSql = (chatId: number, userId: number | null) => sql`(
+  select case
+    when ${userId}::int is not null and exists (select 1 from wa_chat_views v where v.chat_id = ${chatId}::int and v.user_id = ${userId}::int)
+      then (select v.seen_through_id from wa_chat_views v where v.chat_id = ${chatId}::int and v.user_id = ${userId}::int)
+    else (select max(m.id) from wa_chat_messages m where m.chat_id = ${chatId}::int and m.direction = 'in')
+  end)`;
+
+/** The chat's latest customer message, for an answer that was not written looking at the chat (Telegram, a customer's screen). */
+const latestInSql = (chatId: number) => sql`(select max(m.id) from wa_chat_messages m where m.chat_id = ${chatId}::int and m.direction = 'in')`;
+
+/**
+ * The one rule for "waiting": the time of the earliest customer message (not a
+ * reaction) that no staff answer covers. A row covers the messages up to its
+ * answers_through_id when it is a staff send or a no-answer note whose delivery
+ * has not failed or been refused. `through` adds a row not yet visible to the
+ * statement (the note a no-answer inserts in the same statement).
+ */
+const waitingSinceSql = (chatIdCol: ReturnType<typeof sql>, through: ReturnType<typeof sql> = sql`0`) => sql`(
+  select min(m.created_at) from wa_chat_messages m
+  where m.chat_id = ${chatIdCol} and m.direction = 'in' and m.content->>'kind' <> 'reaction'
+    and m.id > greatest(
+      coalesce(${through}, 0),
+      coalesce((select max(a.answers_through_id) from wa_chat_messages a
+                where a.chat_id = ${chatIdCol} and a.answers_through_id is not null
+                  and coalesce(a.status, '') not in ('failed', 'refused')), 0)))`;
+
+/** Recompute the chat's waiting mark from its messages. Throws on a database error (callers decide). */
+export async function refreshWaiting(chatId: number): Promise<void> {
+  await db.execute(sql`update wa_chats set waiting_since = ${waitingSinceSql(sql`wa_chats.id`)} where id = ${chatId}`);
+}
 
 /** Record one message the app sent. Never throws: the message is already out, so a failed record only costs history. */
 export async function recordOutbound(input: {
@@ -90,6 +124,13 @@ export async function recordOutbound(input: {
   try {
     const chatId = await chatIdFor(chat.groupId, { phone, bsuid: null });
     const status: ChatStatus = result.ok ? 'sending' : result.code === null ? 'failed' : 'refused';
+    // Which customer messages this row answers (see the answers_through_id column).
+    const answersThrough =
+      !chat.answers || chat.source === 'auto'
+        ? null
+        : chat.source === 'app'
+          ? answersThroughSql(chatId, chat.sentBy)
+          : latestInSql(chatId);
     await db.insert(waChatMessages).values({
       chatId,
       direction: 'out',
@@ -99,12 +140,10 @@ export async function recordOutbound(input: {
       waMessageId: result.ok ? result.messageId : null,
       status,
       errorCode: result.ok ? null : result.code,
+      answersThroughId: answersThrough,
     });
-    const clears = result.ok && chat.source !== 'auto';
-    await db
-      .update(waChats)
-      .set({ lastMessageAt: sql`now()`, ...(clears ? clearWaiting(chat.sentBy) : {}) })
-      .where(eq(waChats.id, chatId));
+    await db.update(waChats).set({ lastMessageAt: sql`now()` }).where(eq(waChats.id, chatId));
+    if (answersThrough) await refreshWaiting(chatId);
   } catch (err) {
     console.error(`[wa-chats] could not record a send, group ${chat.groupId}, number ending ${last4(phone)}:`, err);
   }
@@ -139,7 +178,7 @@ export async function storeInbound(groupId: number, item: InboundItem, file: For
   const name = item.sender.name;
   const waiting =
     content.kind !== 'reaction'
-      ? sql`, waiting_since = coalesce(waiting_since, now()), cleared_by = null, cleared_at = null`
+      ? sql`, waiting_since = coalesce(waiting_since, now())`
       : sql``;
   await db.execute(sql`
     with inserted as (
@@ -194,28 +233,31 @@ export async function applyStatus(s: InboundStatus): Promise<void> {
           sql`${statusRank(next)} > ${rank}`
         )
       )
-      .returning({ id: waChatMessages.id });
+      .returning({ id: waChatMessages.id, chatId: waChatMessages.chatId, answers: sql<boolean>`${waChatMessages.answersThroughId} is not null` });
     if (rows.length === 0) console.info('[wa-chats] status changed nothing:', s.status, s.messageId);
+    // A staff answer that failed no longer answers: the chat may wait again.
+    if (next === 'failed') for (const r of rows) if (r.answers) await refreshWaiting(r.chatId);
   } catch (err) {
     console.error(`[wa-chats] could not apply status ${s.status} to ${s.messageId}:`, err);
   }
 }
 
 /**
- * Staff decided the customer's last message needs no answer: the chat stops
- * waiting and a note says who (nothing happens when it isn't waiting, so a
- * double tap adds one note). One statement, so a failure leaves neither half
- * (the client has no interactive transactions).
+ * Staff decided the customer's messages need no answer: a note says who and
+ * covers what that person has seen (their own view, else the latest message),
+ * so a message they have not seen yet keeps the chat waiting. Nothing happens
+ * when the chat isn't waiting, so a double tap adds one note. One statement, so
+ * a failure leaves neither half (the client has no interactive transactions).
  */
 export async function markNoAnswerNeeded(chatId: number, userId: number): Promise<void> {
   const content: ChatContent = { kind: 'no_answer_needed' };
   await db.execute(sql`
     with target as (
-      select id from ${waChats} where id = ${chatId} and waiting_since is not null
+      select id, ${answersThroughSql(chatId, userId)} as thr from ${waChats} where id = ${chatId} and waiting_since is not null
     ), note as (
-      insert into ${waChatMessages} (chat_id, direction, source, sent_by, content)
-      select id, 'note', 'app', ${userId}, ${JSON.stringify(content)}::jsonb from target
+      insert into ${waChatMessages} (chat_id, direction, source, sent_by, content, answers_through_id)
+      select id, 'note', 'app', ${userId}, ${JSON.stringify(content)}::jsonb, thr from target where thr is not null
     )
-    update ${waChats} set waiting_since = null, cleared_by = ${userId}, cleared_at = now()
-    where id in (select id from target)`);
+    update ${waChats} set waiting_since = ${waitingSinceSql(sql`wa_chats.id`, sql`(select thr from target)`)}
+    where id in (select id from target where thr is not null)`);
 }

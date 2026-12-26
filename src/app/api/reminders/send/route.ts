@@ -51,6 +51,9 @@ export const POST = withGroup(async (request, auth, groupId) => {
     phoneId: number | null;
     phone: string;
   };
+  // An invitation to one customer (a number, or one phone of a customer) answers
+  // what they wrote; a bulk one to many customers answers nobody.
+  const answers = parsed.data.customerIds == null;
   let targets: Target[] = [];
   let skippedOptOut = 0;
   // Selected, non-opted-out customers that have no phone row at all — they
@@ -131,7 +134,7 @@ export const POST = withGroup(async (request, auth, groupId) => {
   const sendOne = async (tgt: Target) => {
     const ok = await sendWhatsAppTemplate(tgt.phone, template, 'he', undefined, undefined, {
       marketing: true,
-      chat: { groupId, source: 'app', sentBy: auth.dbUser.id },
+      chat: { groupId, source: 'app', sentBy: auth.dbUser.id, answers },
     });
     // The log keeps the occasion; template_id is for the old rotated templates only.
     // A number nobody saved has no customer to log against (its chat keeps the message).

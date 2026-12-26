@@ -649,10 +649,10 @@ export const waReplies = pgTable(
   ]
 );
 
-// One WhatsApp conversation per customer number per bakery (src/lib/wa-chats.ts).
+// One WhatsApp conversation per customer number per bakery (src/lib/wa-chat-store.ts).
 // phone is Meta's form (digits, no +); bsuid is Meta's id for a customer whose
-// number it hides. waiting_since is set while the customer's last message is
-// unanswered.
+// number it hides. waiting_since is the time of the customer's earliest message
+// nobody has answered yet (derived from the messages, see refreshWaiting).
 export const waChats = pgTable(
   'wa_chats',
   {
@@ -666,8 +666,6 @@ export const waChats = pgTable(
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
     lastInboundAt: timestamp('last_inbound_at', { withTimezone: true }),
     waitingSince: timestamp('waiting_since', { withTimezone: true }),
-    clearedBy: integer('cleared_by').references(() => users.id, { onDelete: 'set null' }),
-    clearedAt: timestamp('cleared_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -694,6 +692,9 @@ export const waChatMessages = pgTable(
     waMessageId: varchar('wa_message_id', { length: 128 }),
     status: varchar('status', { length: 12 }).$type<ChatStatus>(),
     errorCode: integer('error_code'),
+    // The id of the customer's latest message this row answers: set on staff
+    // sends and no-answer notes, null on automatic messages, bulk invitations and inbound rows.
+    answersThroughId: integer('answers_through_id'),
     markedReadAt: timestamp('marked_read_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

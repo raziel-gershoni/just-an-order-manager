@@ -164,7 +164,7 @@ async function handler(request: Request) {
             // should fail where the morning health check sees them, not turn
             // into marketing messages unnoticed (spec 2026-12-21).
             const ok = await sendWhatsAppTemplate(ph.phone, send.template, 'he', send.params, undefined, {
-              chat: { groupId: group.id, source: 'auto', sentBy: null },
+              chat: { groupId: group.id, source: 'auto', sentBy: null, answers: false },
             });
             // The template is fixed in code, so the send names no template row.
             await db.insert(reminderSends).values({

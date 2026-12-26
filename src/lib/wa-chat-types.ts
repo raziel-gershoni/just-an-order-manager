@@ -38,6 +38,12 @@ export interface ChatContext {
   groupId: number;
   source: ChatSource;
   sentBy: number | null;
+  /**
+   * Whether this send answers the customer's waiting message(s): a staff answer
+   * or a single invitation does, an automatic message or a bulk invitation
+   * (which reaches many customers who were not asked anything) does not.
+   */
+  answers: boolean;
 }
 
 /** One customer record the chat's number belongs to. */

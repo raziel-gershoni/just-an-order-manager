@@ -41,7 +41,7 @@ export async function sendChatText(
   if (text.trim() === '') return { ok: false, code: null, reason: 'empty' };
   if (text.length > CHAT_TEXT_MAX) return { ok: false, code: null, reason: 'too_long' };
 
-  const res = await sendWhatsAppText(chat.phone, text, { groupId, source: 'app', sentBy: user.id });
+  const res = await sendWhatsAppText(chat.phone, text, { groupId, source: 'app', sentBy: user.id, answers: true });
   if (!res.ok) {
     console.warn(`[wa-chats] app send refused, chat ${chatId}, number ending ${last4(chat.phone)}, code ${res.code}`);
     return { ok: false, code: res.code, reason: 'refused' };
