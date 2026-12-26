@@ -15,6 +15,17 @@ import { statusRank, type ChatContent, type ChatContext, type ChatStatus } from 
  * storeInbound does, so Meta retries the webhook.
  */
 
+/** True when a fill UPDATE changed a row; false when the key is taken (guard, or a concurrent fill hit the unique index). Other errors throw. */
+async function fillKey(update: PromiseLike<unknown[]>): Promise<boolean> {
+  try {
+    return (await update).length > 0;
+  } catch (err) {
+    const e = err as { code?: string; cause?: { code?: string } };
+    if ((e.code ?? e.cause?.code) === '23505') return false;
+    throw err;
+  }
+}
+
 /**
  * The chat of this customer in this group; created when missing. Found by
  * phone, else by BSUID, and both keys are kept on the one chat: a chat found by
@@ -40,22 +51,18 @@ export async function chatIdFor(
   let chat = phone ? await find('phone', phone) : null;
   if (chat && bsuid && !chat.bsuid) {
     // Only when no other chat of the group holds this BSUID (the unique index).
-    const filled = await db
-      .update(waChats)
-      .set({ bsuid })
-      .where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.bsuid = ${bsuid})`))
-      .returning({ id: waChats.id });
-    if (filled.length === 0) console.info(`[wa-chats] bsuid already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
+    const filled = await fillKey(
+      db.update(waChats).set({ bsuid }).where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.bsuid = ${bsuid})`)).returning({ id: waChats.id })
+    );
+    if (!filled) console.info(`[wa-chats] bsuid already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
   }
   if (!chat && bsuid) {
     chat = await find('bsuid', bsuid);
     if (chat && phone && !chat.phone) {
-      const filled = await db
-        .update(waChats)
-        .set({ phone })
-        .where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.phone = ${phone})`))
-        .returning({ id: waChats.id });
-      if (filled.length === 0) console.info(`[wa-chats] phone already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
+      const filled = await fillKey(
+        db.update(waChats).set({ phone }).where(and(eq(waChats.id, chat.id), sql`not exists (select 1 from ${waChats} w where w.group_id = ${groupId} and w.phone = ${phone})`)).returning({ id: waChats.id })
+      );
+      if (!filled) console.info(`[wa-chats] phone already on another chat, group ${groupId}, number ending ${last4(phone)}: chats left as they are`);
     }
   }
   if (!chat) {
@@ -126,23 +133,23 @@ function toChatContent(item: InboundItem['content'], file: ForwardedFile | null)
 export async function storeInbound(groupId: number, item: InboundItem, file: ForwardedFile | null): Promise<{ chatId: number }> {
   const chatId = await chatIdFor(groupId, { phone: item.sender.phone, bsuid: item.sender.bsuid });
   const content = toChatContent(item.content, file);
-  const inserted = await db
-    .insert(waChatMessages)
-    .values({ chatId, direction: 'in', source: 'customer', content, waMessageId: item.messageId })
-    .onConflictDoNothing()
-    .returning({ id: waChatMessages.id });
-  if (inserted.length === 0) return { chatId };
-
-  const startsWaiting = content.kind !== 'reaction';
-  await db
-    .update(waChats)
-    .set({
-      lastMessageAt: sql`now()`,
-      lastInboundAt: sql`now()`,
-      ...(item.sender.name ? { profileName: item.sender.name } : {}),
-      ...(startsWaiting ? { waitingSince: sql`coalesce(${waChats.waitingSince}, now())`, clearedBy: null, clearedAt: null } : {}),
-    })
-    .where(eq(waChats.id, chatId));
+  // One statement: the message and the chat's waiting mark stand or fall together,
+  // so a retry after a failure still finds the chat unmarked and marks it. A
+  // repeat delivery inserts nothing, so the update finds no new row and does nothing.
+  const name = item.sender.name;
+  const waiting =
+    content.kind !== 'reaction'
+      ? sql`, waiting_since = coalesce(waiting_since, now()), cleared_by = null, cleared_at = null`
+      : sql``;
+  await db.execute(sql`
+    with inserted as (
+      insert into ${waChatMessages} (chat_id, direction, source, content, wa_message_id)
+      values (${chatId}, 'in', 'customer', ${JSON.stringify(content)}::jsonb, ${item.messageId})
+      on conflict do nothing
+      returning id
+    )
+    update ${waChats} set last_message_at = now(), last_inbound_at = now(), profile_name = coalesce(${name}::text, profile_name)${waiting}
+    where id = ${chatId} and exists (select 1 from inserted)`);
   return { chatId };
 }
 
@@ -161,6 +168,7 @@ export async function setInboundFileId(waMessageId: string, tgFileId: string): P
 const TICKS: ChatStatus[] = ['sent', 'delivered', 'read', 'failed'];
 
 /** Move an outgoing message's delivery status forward (never back, never off read or refused). Never throws. */
+// Not filtered by group: outbound wamids are globally unique and only direction 'out' rows are touched.
 export async function applyStatus(s: InboundStatus): Promise<void> {
   try {
     const next = TICKS.find((x) => x === s.status);
@@ -195,16 +203,19 @@ export async function applyStatus(s: InboundStatus): Promise<void> {
 
 /**
  * Staff decided the customer's last message needs no answer: the chat stops
- * waiting and a note says who. One statement, so a failure leaves neither half
+ * waiting and a note says who (nothing happens when it isn't waiting, so a
+ * double tap adds one note). One statement, so a failure leaves neither half
  * (the client has no interactive transactions).
  */
 export async function markNoAnswerNeeded(chatId: number, userId: number): Promise<void> {
   const content: ChatContent = { kind: 'no_answer_needed' };
   await db.execute(sql`
-    with note as (
+    with target as (
+      select id from ${waChats} where id = ${chatId} and waiting_since is not null
+    ), note as (
       insert into ${waChatMessages} (chat_id, direction, source, sent_by, content)
-      values (${chatId}, 'note', 'app', ${userId}, ${JSON.stringify(content)}::jsonb)
+      select id, 'note', 'app', ${userId}, ${JSON.stringify(content)}::jsonb from target
     )
     update ${waChats} set waiting_since = null, cleared_by = ${userId}, cleared_at = now()
-    where id = ${chatId}`);
+    where id in (select id from target)`);
 }
