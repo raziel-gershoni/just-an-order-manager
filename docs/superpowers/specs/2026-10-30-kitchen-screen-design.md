@@ -12,7 +12,9 @@ view-only, because kids will reach it.
 
 - A web page opened in Chrome and added to the home screen. No APK and no Telegram sign-in.
 - Reuse the print view: each day shows its mixing weights, the baking count and each order's bag,
-  exactly as printed (amounts and phones included).
+  as printed, amounts included. Since 2026-12-27 without the customers' phones and addresses: the
+  bakers don't need them, and the cards are shorter for it. The data sent to the screen leaves them
+  out too, and delivery or pickup sits under the order number. The printed sheet keeps them.
 - One long scroll, grouped by day:
   - **today** first, with the open **בהקדם** (no date) orders either inside it or as a card of
     their own just before it, as the bakery's switch says (`2026-11-04-asap-placement-design.md`);
@@ -197,6 +199,6 @@ view-only, because kids will reach it.
 - An APK.
 - Auto-start after a reboot.
 - Separate named screens.
-- Hiding amounts or phones.
+- Hiding amounts.
 - Per-table invalidation.
 - Any change to the print view, including its UTC "today", which the owner hasn't decided on.

@@ -18,7 +18,8 @@ export type { KitchenBreadSteps };
 
 /**
  * What the kitchen screen shows: the print sheet of every coming day, built by
- * buildPrintSheet itself so the screen and a printout can never disagree.
+ * buildPrintSheet itself so the screen and a printout can never disagree,
+ * less the customers' phones and addresses, which never reach the screen.
  * One card per baking day from today on that has orders, dated or answered
  * (a בהקדם order with a mixing day sits on its baking day, first, with a
  * badge); a day with no orders gets none, today included (the screen says
@@ -91,8 +92,8 @@ export async function loadKitchenData(groupId: number, today: string): Promise<K
 
   const [attention, asapSheet, ...sheets] = await Promise.all([
     countAttention(groupId, today),
-    buildPrintSheet(groupId, null, { unansweredOnly: true }),
-    ...dates.map((d) => buildPrintSheet(groupId, d)),
+    buildPrintSheet(groupId, null, { unansweredOnly: true, contacts: false }),
+    ...dates.map((d) => buildPrintSheet(groupId, d, { contacts: false })),
   ]);
 
   const showAsap = asapSheet.orders.length > 0;

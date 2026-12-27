@@ -168,14 +168,16 @@ export async function bakingDays(groupId: number, from: string, to: string | nul
 export async function buildPrintSheet(
   groupId: number,
   date: string | null,
-  opts: { unansweredOnly?: boolean } = {}
+  opts: { unansweredOnly?: boolean; contacts?: boolean } = {}
 ): Promise<PrintSheet> {
   // A dated sheet is the orders baked that day (src/lib/asap.ts: an answered
   // בהקדם order sits on its baking day, first) and keeps delivered orders —
   // printing yesterday is how you check what went out. Without a date it is
   // the open orders: all of them (the active view), or with `unansweredOnly`
   // just the בהקדם orders nobody has given a mixing day yet, the sheet that
-  // has no day of its own.
+  // has no day of its own. With `contacts: false` the customers' phones and
+  // addresses are left out (null): the kitchen screen has no use for them.
+  const contacts = opts.contacts ?? true;
   const open = notInArray(orders.status, ['delivered', 'cancelled']);
   const rows = await db
     .select({
@@ -260,11 +262,13 @@ export async function buildPrintSheet(
     (additionsByItem[a.orderItemId] ??= []).push(a.name);
   }
 
-  const phoneRows = await db
-    .select({ customerId: customerPhones.customerId, phone: customerPhones.phone })
-    .from(customerPhones)
-    .where(inArray(customerPhones.customerId, [...new Set(rows.map((r) => r.customerId))]))
-    .orderBy(asc(customerPhones.sortOrder), asc(customerPhones.id));
+  const phoneRows = contacts
+    ? await db
+        .select({ customerId: customerPhones.customerId, phone: customerPhones.phone })
+        .from(customerPhones)
+        .where(inArray(customerPhones.customerId, [...new Set(rows.map((r) => r.customerId))]))
+        .orderBy(asc(customerPhones.sortOrder), asc(customerPhones.id))
+    : [];
   const phoneByCustomer = new Map<number, string>();
   for (const p of phoneRows) {
     if (!phoneByCustomer.has(p.customerId)) phoneByCustomer.set(p.customerId, p.phone);
@@ -302,7 +306,7 @@ export async function buildPrintSheet(
     isAsap: r.isAsap,
     isDelivery: r.isDelivery,
     isRecurring: r.isRecurring,
-    address: r.isDelivery ? [r.address, r.city].filter(Boolean).join(', ') || null : r.city,
+    address: !contacts ? null : r.isDelivery ? [r.address, r.city].filter(Boolean).join(', ') || null : r.city,
     notes: r.notes,
     status: r.status,
     paid: r.paid,

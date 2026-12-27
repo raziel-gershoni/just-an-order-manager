@@ -25,7 +25,7 @@ function DaySheet({ day, showRecipe }: { day: KitchenDay; showRecipe: boolean })
         {/* Every order here bakes on this day (or has none yet, on the בהקדם card), so no
             row repeats a date; the בהקדם ones carry their badge, except on the card of unanswered ones. */}
         {sheet.orders.map((o) => (
-          <OrderBlock key={o.id} order={o} showDate={false} showAsap={!sheet.unansweredOnly} />
+          <OrderBlock key={o.id} order={o} showDate={false} showAsap={!sheet.unansweredOnly} compact />
         ))}
       </section>
       {/* Last: the baker scrolls past every order before the mixing weights. */}
