@@ -6,8 +6,8 @@ import type { ChatListItem } from '@/lib/wa-chat-types';
 
 /**
  * One conversation in the list. A dot at the start marks a customer waiting
- * for an answer; under the name sits the last message, and the time of it
- * ends the row. Same dashed rule between rows as the app's other lists.
+ * for an answer; beside the name sits the number's label, when it has one,
+ * under it the last message, and the time of it ends the row. Same dashed rule between rows as the app's other lists.
  */
 export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; now: Date; first?: boolean; number?: string | null }) {
   const t = useT();
@@ -34,6 +34,7 @@ export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; 
           <span className={cn('min-w-0 max-w-full truncate', chat.waiting ? 'font-bold' : 'font-semibold')}>
             {numberOnly ? <span dir="ltr">{chat.display}</span> : chat.display}
           </span>
+          {chat.label && <bdi className="min-w-0 max-w-full truncate text-xs text-muted-foreground">{chat.label}</bdi>}
           {note && <span className="shrink-0 text-xs text-muted-foreground">{note}</span>}
         </div>
         {number && (

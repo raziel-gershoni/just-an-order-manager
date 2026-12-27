@@ -110,7 +110,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 - **Order:** one row per chat, newest message first, with a tie-break on the chat id.
 - **What a row shows:** the name, then the last message's first line and its time (hh:mm today; "אתמול"; otherwise the day and date).
 - **Names:**
-  - a saved customer's name;
+  - a saved customer's name, with the number's label beside it when it has one (added 2026-12-27);
   - otherwise the name WhatsApp gives, marked as not saved (gender-neutral wording, builder picks it);
   - otherwise the number, shown as `050-1234567` (`localPhoneDisplay`) when it is Israeli.
 - **Waiting mark:** a dot on chats waiting for an answer (see Picking a chat up).
@@ -148,7 +148,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
   - contacts as names and numbers;
   - a reaction as a small line ("הגיב/ה 👍", gender-neutral wording);
   - anything WhatsApp sends that can't be shown as a "סוג הודעה שלא נתמך" line, as in the Telegram forward.
-- **Top line:** the name, with "פתח לקוח" when the number belongs to a saved customer. A number on two customers shows both, each opening its own. An unsaved number shows "שמירה כלקוח" instead.
+- **Top line:** the name, under it the number with its label when it has one (added 2026-12-27), with "פתח לקוח" when the number belongs to a saved customer. A number on two customers shows both, each opening its own. An unsaved number shows "שמירה כלקוח" instead.
 - **The box at the bottom depends on WhatsApp's window:**
   - **Open** (the customer wrote in the last 24 hours): a text box, and a small line with when it closes, Israel time.
   - **Closed, or the customer never wrote:** the two invitation buttons (Shabbat, start of week) with one line saying why free text isn't possible.

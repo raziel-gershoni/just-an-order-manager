@@ -50,6 +50,8 @@ export interface ChatContext {
 export interface ChatCustomer {
   id: number;
   name: string;
+  /** What staff called this number on the customer ("עבודה"), when they did. */
+  label: string | null;
   optOut: boolean;
 }
 
@@ -57,6 +59,8 @@ export interface ChatCustomer {
 export interface ChatListItem {
   id: number;
   display: string;
+  /** The number's label on its customer; null when it has none. */
+  label: string | null;
   /** The name comes from a customer record. */
   saved: boolean;
   /** Meta hides this customer's number (the chat is known only by an id). */
@@ -87,6 +91,8 @@ export interface ChatHeader {
   id: number;
   phone: string | null;
   display: string;
+  /** The number's label on its customer; null when it has none. */
+  label: string | null;
   profileName: string | null;
   customers: ChatCustomer[];
   /** When free text stops being allowed (24 hours after the customer's last message); null before they ever wrote. */

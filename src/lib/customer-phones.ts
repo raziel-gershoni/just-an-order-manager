@@ -91,7 +91,7 @@ export async function getNotifiablePhones(customerId: number): Promise<string[]>
  */
 export async function findCustomersByPhone(
   phone: string
-): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }[]> {
+): Promise<{ id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; name: string | null; hasWhatsapp: boolean }[] }[]> {
   const wanted = waDigits(phone);
   if (!wanted) return [];
   const rows = await db
@@ -102,6 +102,7 @@ export async function findCustomersByPhone(
       reminderOptOut: customers.reminderOptOut,
       phone: customerPhones.phone,
       phoneId: customerPhones.id,
+      phoneName: customerPhones.name,
       hasWhatsapp: customerPhones.hasWhatsapp,
     })
     .from(customerPhones)
@@ -114,11 +115,11 @@ export async function findCustomersByPhone(
     )
     .orderBy(asc(customers.id), asc(customerPhones.id));
   // One entry per customer, with the number rows of theirs that matched.
-  const byId = new Map<number, { id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; hasWhatsapp: boolean }[] }>();
+  const byId = new Map<number, { id: number; name: string; groupId: number; reminderOptOut: boolean; phones: { id: number; name: string | null; hasWhatsapp: boolean }[] }>();
   for (const r of rows) {
     if (parseChatNumber(r.phone) !== wanted) continue;
     const entry = byId.get(r.id) ?? { id: r.id, name: r.name, groupId: r.groupId, reminderOptOut: r.reminderOptOut, phones: [] };
-    entry.phones.push({ id: r.phoneId, hasWhatsapp: r.hasWhatsapp });
+    entry.phones.push({ id: r.phoneId, name: r.phoneName, hasWhatsapp: r.hasWhatsapp });
     byId.set(r.id, entry);
   }
   const matches = [...byId.values()];

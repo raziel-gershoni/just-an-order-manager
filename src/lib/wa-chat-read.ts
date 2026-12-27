@@ -59,7 +59,7 @@ const dbNow = sql<string>`to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:M
 /** Active customers' numbers in this group, keyed by the normalized number, customers in id order. */
 export async function customersByNumber(groupId: number): Promise<Map<string, ChatCustomer[]>> {
   const rows = await db
-    .select({ id: customers.id, name: customers.name, optOut: customers.reminderOptOut, phone: customerPhones.phone })
+    .select({ id: customers.id, name: customers.name, optOut: customers.reminderOptOut, phone: customerPhones.phone, label: customerPhones.name })
     .from(customerPhones)
     .innerJoin(customers, eq(customers.id, customerPhones.customerId))
     .where(and(eq(customers.groupId, groupId), eq(customers.isActive, true)))
@@ -69,10 +69,18 @@ export async function customersByNumber(groupId: number): Promise<Map<string, Ch
     const key = parseChatNumber(r.phone);
     if (!key) continue;
     const list = map.get(key) ?? [];
-    if (!list.some((c) => c.id === r.id)) list.push({ id: r.id, name: r.name, optOut: r.optOut });
+    const same = list.find((c) => c.id === r.id);
+    // The same number saved twice on one customer: the first label given counts.
+    if (same) same.label ??= labelText(r.label);
+    else list.push({ id: r.id, name: r.name, label: labelText(r.label), optOut: r.optOut });
     map.set(key, list);
   }
   return map;
+}
+
+/** A number's label as saved, or null when it says nothing. */
+function labelText(name: string | null): string | null {
+  return name?.trim() || null;
 }
 
 /** A chat's key into `customersByNumber`: Meta's digits, read the same way as the stored numbers. */
@@ -80,13 +88,20 @@ function numberKey(phone: string | null): string | null {
   return phone ? waDigits(phone) : null;
 }
 
-/** The one display rule of the list and the chat header. */
-function displayOf(chat: { phone: string | null; profileName: string | null }, linked: ChatCustomer[]): { display: string; saved: boolean; hidden: boolean } {
+/**
+ * The one display rule of the list and the chat header. The label tells two
+ * numbers of one customer apart; one that only repeats the customer's name
+ * says nothing, and a number on several customers shows each different label once.
+ */
+function displayOf(chat: { phone: string | null; profileName: string | null }, linked: ChatCustomer[]): { display: string; label: string | null; saved: boolean; hidden: boolean } {
   const hidden = chat.phone === null;
-  if (linked.length > 0) return { display: linked.map((c) => c.name).join(' / '), saved: true, hidden };
-  if (chat.profileName) return { display: chat.profileName, saved: false, hidden };
-  if (chat.phone === null) return { display: t('chats.hidden_number'), saved: false, hidden: true };
-  return { display: displayNumber(chat.phone), saved: false, hidden: false };
+  if (linked.length > 0) {
+    const labels = new Set(linked.filter((c) => c.label !== null && c.label !== c.name.trim()).map((c) => c.label));
+    return { display: linked.map((c) => c.name).join(' / '), label: [...labels].join(' / ') || null, saved: true, hidden };
+  }
+  if (chat.profileName) return { display: chat.profileName, label: null, saved: false, hidden };
+  if (chat.phone === null) return { display: t('chats.hidden_number'), label: null, saved: false, hidden: true };
+  return { display: displayNumber(chat.phone), label: null, saved: false, hidden: false };
 }
 
 // The subqueries name wa_chats.id in plain SQL: drizzle drops the table name from
@@ -240,16 +255,20 @@ export async function pollChat(
 
   const linked = chat.phone
     ? findCustomersByPhone(chat.phone).then((rows) =>
-        rows.filter((c) => c.groupId === groupId).map((c) => ({ id: c.id, name: c.name, optOut: c.reminderOptOut }))
+        rows
+          .filter((c) => c.groupId === groupId)
+          .map((c) => ({ id: c.id, name: c.name, label: c.phones.map((p) => labelText(p.name)).find((l) => l !== null) ?? null, optOut: c.reminderOptOut }))
       )
     : Promise.resolve<ChatCustomer[]>([]);
 
   const [, , messageRows, presenceRows, customerRows] = await Promise.all([upsertView, claim, messages, presence, linked]);
 
+  const { display, label } = displayOf(chat, customerRows);
   const header: ChatHeader = {
     id: chat.id,
     phone: chat.phone,
-    display: displayOf(chat, customerRows).display,
+    display,
+    label,
     profileName: chat.profileName,
     customers: customerRows,
     windowClosesAt: chat.lastInboundAt ? new Date(chat.lastInboundAt.getTime() + WINDOW_MS).toISOString() : null,

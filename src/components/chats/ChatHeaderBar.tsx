@@ -15,8 +15,8 @@ const linkCls = 'inline-flex min-h-[32px] shrink-0 items-center rounded-md px-2 
 /**
  * The top of a chat: back to the list, the name, and what to do about the
  * customer: open the one saved, one link per saved customer when the number is
- * on several, or save the number (only when there is one). Who else is here
- * sits under the name, in a line of fixed height.
+ * on several, or save the number (only when there is one). Under the name, the
+ * number's label and the number; then who else is here, in a line of fixed height.
  */
 export function ChatHeaderBar({
   chat,
@@ -24,7 +24,7 @@ export function ChatHeaderBar({
   typing,
   onSave,
 }: {
-  chat: Pick<ChatHeader, 'display' | 'phone' | 'customers'>;
+  chat: Pick<ChatHeader, 'display' | 'label' | 'phone' | 'customers'>;
   presence: string | null;
   typing: boolean;
   onSave: () => void;
@@ -46,9 +46,12 @@ export function ChatHeaderBar({
           <h1 className="truncate text-lg font-bold leading-tight tracking-tight">
             {NUMBER_LIKE.test(chat.display) ? <span dir="ltr">{chat.display}</span> : chat.display}
           </h1>
-          {number && (
-            <p className="truncate text-xs leading-tight text-muted-foreground">
-              <span dir="ltr" className="inline-block">{number}</span>
+          {(chat.label || number) && (
+            // A long label gives way; the number always shows whole.
+            <p className="flex gap-1 text-xs leading-tight text-muted-foreground">
+              {chat.label && <bdi className="min-w-0 truncate">{chat.label}</bdi>}
+              {chat.label && number && <span aria-hidden="true">·</span>}
+              {number && <span dir="ltr" className="shrink-0">{number}</span>}
             </p>
           )}
           <ChatPresence line={presence} typing={typing} />
