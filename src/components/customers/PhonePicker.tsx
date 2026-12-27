@@ -51,7 +51,7 @@ export function PhonePicker({
         <div className="px-2 pb-2">
           {phones.map((p) => {
             const href = waHref(p.phone);
-            if (!href) return null;
+            if (!href && !onPick) return null; // a chat takes foreign numbers too, a wa.me link here doesn't
             const cls = 'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start transition-colors hover:bg-muted/50';
             const content = (
               <>
@@ -89,7 +89,7 @@ export function PhonePicker({
                 {content}
               </button>
             ) : (
-              <a key={p.id} href={href} target="_blank" rel="noopener noreferrer" onClick={onClose} className={cls}>
+              <a key={p.id} href={href ?? undefined} target="_blank" rel="noopener noreferrer" onClick={onClose} className={cls}>
                 {content}
               </a>
             );

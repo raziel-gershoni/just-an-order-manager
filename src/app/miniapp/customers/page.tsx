@@ -15,6 +15,7 @@ import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircl
 import { getInitial } from '@/lib/name-utils';
 import { HandlerPicker, type GroupMember } from '@/components/customers/HandlerPicker';
 import { useOpenChat } from '@/hooks/useOpenChat';
+import { parseChatNumber } from '@/lib/wa-chat-types';
 import { PhonePicker } from '@/components/customers/PhonePicker';
 import { waHref, openExternal } from '@/lib/phone-links';
 import { daysAgoFromCount } from '@/lib/date-utils';
@@ -179,11 +180,18 @@ export default function CustomersPage() {
     return c.phones.filter((p) => p.hasWhatsapp !== false && waHref(p.phone) !== null);
   }
 
+  /** The numbers the bakery's chat can open: the same, and foreign ones saved with their + too. */
+  function chattable(c: Customer): CustomerPhone[] {
+    return c.phones.filter((p) => p.hasWhatsapp !== false && parseChatNumber(p.phone) !== null);
+  }
+
+  const numbersFor = (c: Customer, target: MessageTarget) => (target === 'chat' ? chattable(c) : dialable(c));
+
   /**
    * Someone the owner has marked as off WhatsApp, on every number: the row shows
    * that instead of a chat button. Only a mark counts — a number that merely
    * fails to normalize (a foreign one) says nothing about WhatsApp, and keeps
-   * the old behaviour of no icon at all.
+   * the old behaviour of no WhatsApp icon at all.
    */
   function offWhatsApp(c: Customer): boolean {
     return c.phones.length > 0 && c.phones.every((p) => p.hasWhatsapp === false);
@@ -214,7 +222,7 @@ export default function CustomersPage() {
   }
 
   function message(c: Customer, target: MessageTarget) {
-    const list = dialable(c);
+    const list = numbersFor(c, target);
     // One number is the common case (13 of 17 customers) and deserves no
     // intervening tap. Two is a real question — both customers who have two
     // have labelled them — so it opens the picker.
@@ -552,7 +560,7 @@ export default function CustomersPage() {
                               <MessageCircleOff className="h-4 w-4" />
                             </button>
                           )}
-                          {isAdmin && dialable(c).length > 0 && (
+                          {isAdmin && chattable(c).length > 0 && (
                             // The bakery's own chat, with the icon of its tab; WhatsApp on this phone is the green one beside it.
                             <button
                               type="button"
@@ -641,11 +649,11 @@ export default function CustomersPage() {
 
       {/* Outside the list, not inside a row: a sheet rendered within the row's
           <Link> turns every tap in it into a navigation. */}
-      {phonePicked && (
+      {phonePicked && phonePickerFor && (
         <PhonePicker
           customerName={phonePicked.name}
-          phones={dialable(phonePicked)}
-          onPick={phonePickerFor?.target === 'chat' ? (p) => openChat(p.phone) : undefined}
+          phones={numbersFor(phonePicked, phonePickerFor.target)}
+          onPick={phonePickerFor.target === 'chat' ? (p) => openChat(p.phone) : undefined}
           onClose={() => setPhonePickerFor(null)}
         />
       )}
