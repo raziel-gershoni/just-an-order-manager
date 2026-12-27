@@ -113,7 +113,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
   - a saved customer's name, with the number's label beside it when it has one (added 2026-12-27);
   - otherwise the name WhatsApp gives, marked as not saved (gender-neutral wording, builder picks it);
   - otherwise the number, shown as `050-1234567` (`localPhoneDisplay`) when it is Israeli.
-- **Waiting mark:** a dot on chats waiting for an answer (see Picking a chat up).
+- **Waiting mark:** a sign (an amber bubble with an exclamation mark) at the start of a chat waiting for an answer, like a missed call in a call log (see Picking a chat up). It is the only difference between the rows: the first version's dot and bold name read as "unread", and opening a chat doesn't answer it (the owner, 2026-12-27). The list has no read/unread state.
 - **Search:** one box filters by name or number.
 - **The tab's count:** the tab shows how many chats are waiting. The count is fetched when the app opens and when the user moves between screens, with no timer.
 - **Refresh:** while the list is on screen it refreshes about every 30 seconds.

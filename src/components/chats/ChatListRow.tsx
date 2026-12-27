@@ -1,13 +1,16 @@
 import Link from 'next/link';
+import { MessageCircleWarning } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/hooks/useLang';
 import { chatTimeLabel, NUMBER_LIKE } from '@/lib/wa-chat-list';
 import type { ChatListItem } from '@/lib/wa-chat-types';
 
 /**
- * One conversation in the list. A dot at the start marks a customer waiting
- * for an answer; beside the name sits the number's label, when it has one,
- * under it the last message, and the time of it ends the row. Same dashed rule between rows as the app's other lists.
+ * One conversation in the list. A sign at the start marks an unanswered one, as
+ * a call log marks a missed call. It is the only difference: a dot or a bold name
+ * would read as "unread", and reading a chat doesn't answer it. Beside the name
+ * sits the number's label, when it has one, under it the last message, and the
+ * time of it ends the row. Same dashed rule between rows as the app's other lists.
  */
 export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; now: Date; first?: boolean; number?: string | null }) {
   const t = useT();
@@ -26,12 +29,12 @@ export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; 
         !first && 'border-t border-dashed border-border'
       )}
     >
-      <span className="mt-[7px] flex h-2.5 w-2.5 shrink-0 items-center justify-center" aria-hidden={!chat.waiting}>
-        {chat.waiting && <span role="img" aria-label={t('chats.waiting')} className="h-2.5 w-2.5 rounded-full bg-warning" />}
+      <span className="mt-[3px] h-[18px] w-[18px] shrink-0">
+        {chat.waiting && <MessageCircleWarning role="img" aria-label={t('chats.waiting')} className="h-[18px] w-[18px] text-warning" />}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <span className={cn('min-w-0 max-w-full truncate', chat.waiting ? 'font-bold' : 'font-semibold')}>
+          <span className="min-w-0 max-w-full truncate font-semibold">
             {numberOnly ? <span dir="ltr">{chat.display}</span> : chat.display}
           </span>
           {chat.label && <bdi className="min-w-0 max-w-full truncate text-xs text-muted-foreground">{chat.label}</bdi>}
@@ -43,9 +46,7 @@ export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; 
           </div>
         )}
         {chat.preview && (
-          <div className={cn('mt-0.5 truncate text-sm', chat.waiting ? 'text-foreground/80' : 'text-muted-foreground')}>
-            {chat.preview}
-          </div>
+          <div className="mt-0.5 truncate text-sm text-muted-foreground">{chat.preview}</div>
         )}
       </div>
       {time && (
