@@ -692,6 +692,9 @@ export const waChatMessages = pgTable(
     waMessageId: varchar('wa_message_id', { length: 128 }),
     status: varchar('status', { length: 12 }).$type<ChatStatus>(),
     errorCode: integer('error_code'),
+    // WhatsApp reported this message both delivered and failed: it reached the
+    // customer, but not every device they use. Not a failure (see applyStatus).
+    missedDevice: boolean('missed_device').notNull().default(false),
     // The id of the customer's latest message this row answers: set on staff
     // sends and no-answer notes, null on automatic messages, bulk invitations and inbound rows.
     answersThroughId: integer('answers_through_id'),

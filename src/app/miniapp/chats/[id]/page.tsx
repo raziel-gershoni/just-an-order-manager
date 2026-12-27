@@ -331,7 +331,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
 
   const typing = others.some((o) => o.typing);
   const optimistic: ChatMessageView | null = pending
-    ? { id: -1, direction: 'out', source: 'app', sentByName: null, content: { kind: 'text', text: pending.text }, hasFile: false, status: 'sending', errorCode: null, createdAt: pending.at }
+    ? { id: -1, direction: 'out', source: 'app', sentByName: null, content: { kind: 'text', text: pending.text }, hasFile: false, status: 'sending', errorCode: null, missedDevice: false, createdAt: pending.at }
     : null;
 
   return (

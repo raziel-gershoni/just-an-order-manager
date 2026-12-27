@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { waChats, waChatMessages } from '@/db/schema';
 import { last4 } from './whatsapp-inbound';
@@ -262,6 +262,27 @@ export type FailedNow = {
 };
 
 /**
+ * A failed for a message that did arrive: the customer uses WhatsApp on several
+ * devices and one of them missed it. The message stays delivered or read and
+ * still answers; the chat only says so in a quiet line. True when this call marked it.
+ */
+async function markMissedDevice(waMessageId: string): Promise<boolean> {
+  const rows = await db
+    .update(waChatMessages)
+    .set({ missedDevice: true, updatedAt: sql`now()` })
+    .where(
+      and(
+        eq(waChatMessages.waMessageId, waMessageId),
+        eq(waChatMessages.direction, 'out'),
+        inArray(waChatMessages.status, ['delivered', 'read']),
+        eq(waChatMessages.missedDevice, false)
+      )
+    )
+    .returning({ id: waChatMessages.id });
+  return rows.length > 0;
+}
+
+/**
  * Move an outgoing message's delivery status forward, in the order of
  * STATUS_RANK (never back, never off refused): delivered and read win over a
  * failed that arrives after them, and move a failed message on. Never throws.
@@ -284,7 +305,8 @@ export async function applyStatus(s: InboundStatus): Promise<FailedNow | null> {
         status: next,
         updatedAt: sql`now()`,
         // Failed keeps Meta's code; any other status is a message that did arrive, so no code.
-        ...(next !== 'failed' ? { errorCode: null } : code !== null && Number.isFinite(code) ? { errorCode: code } : {}),
+        // Arriving after a failed means one of the customer's devices missed it.
+        ...(next !== 'failed' ? { errorCode: null, missedDevice: sql`${waChatMessages.missedDevice} or ${waChatMessages.status} = 'failed'` } : code !== null && Number.isFinite(code) ? { errorCode: code } : {}),
       })
       .where(
         and(
@@ -303,7 +325,11 @@ export async function applyStatus(s: InboundStatus): Promise<FailedNow | null> {
         errorCode: waChatMessages.errorCode,
       });
     if (rows.length === 0) {
-      console.info('[wa-chats] status changed nothing:', s.status, s.messageId);
+      if (next === 'failed' && (await markMissedDevice(s.messageId))) {
+        console.info('[wa-chats] delivered, but not to every device of the customer:', s.messageId, code);
+      } else {
+        console.info('[wa-chats] status changed nothing:', s.status, s.messageId);
+      }
       return null;
     }
     // A staff answer that failed no longer answers (the chat may wait again); one that arrived after all answers again.

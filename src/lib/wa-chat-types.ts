@@ -78,6 +78,8 @@ export interface ChatMessageView {
   hasFile: boolean;
   status: ChatStatus | null;
   errorCode: number | null;
+  /** It reached the customer, but not every device they use. */
+  missedDevice: boolean;
   createdAt: string;
 }
 

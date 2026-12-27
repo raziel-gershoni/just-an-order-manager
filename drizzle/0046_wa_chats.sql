@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS "wa_chat_messages" (
 	"wa_message_id" varchar(128),
 	"status" varchar(12),
 	"error_code" integer,
+	"missed_device" boolean DEFAULT false NOT NULL,
 	"answers_through_id" integer,
 	"marked_read_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

@@ -220,6 +220,11 @@ export function failureText(m: ChatMessageView): string | null {
   return kind ? failureLine(kind, m.errorCode) : null;
 }
 
+/** The quiet line under a message that reached the customer but not every device they use; null for any other. */
+export function missedDeviceText(m: ChatMessageView): string | null {
+  return m.missedDevice && (m.status === 'delivered' || m.status === 'read') ? t('chats.missed_device') : null;
+}
+
 /** The label of a message's tick. A failed or refused message has no label: the line under its bubble says it. */
 export function tickLabel(status: Exclude<ChatStatus, 'failed' | 'refused'>): string {
   switch (status) {

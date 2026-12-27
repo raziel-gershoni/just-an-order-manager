@@ -1116,6 +1116,7 @@ const translations: Record<string, string> = {
   'chats.reason.131049': 'וואטסאפ לא מסרה את ההודעה השיווקית הזו, ואין הבטחה שניסיון חוזר יצליח',
   'chats.reason.131050': 'ההודעות השיווקיות מהמאפייה כבויות אצל הלקוח',
   'chats.reason_other': 'שגיאה {code}',
+  'chats.missed_device': 'לא הגיעה לכל המכשירים של הלקוח',
   'chats.fail_not_delivered': 'לא הגיעה ללקוח',
   'chats.fail_not_sent': 'לא נשלחה',
   'chats.err_not_sent': 'ההודעה לא נשלחה',

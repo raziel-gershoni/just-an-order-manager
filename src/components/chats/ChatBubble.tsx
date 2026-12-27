@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { openExternal } from '@/lib/phone-links';
 import type { ChatContent, ChatMessageView } from '@/lib/wa-chat-types';
-import { clockTime, failureParts, isNumericParam, locationUrl, signature, templateLabel, tickLabel } from '@/lib/wa-chat-view';
+import { clockTime, failureParts, isNumericParam, locationUrl, missedDeviceText, signature, templateLabel, tickLabel } from '@/lib/wa-chat-view';
 
 type MediaContent = Extract<ChatContent, { kind: 'media' }>;
 
@@ -130,6 +130,7 @@ export function ChatBubble({
   const auto = m.source === 'auto';
   const failure = failureParts(m);
   const failed = failure !== null;
+  const missedDevice = missedDeviceText(m);
   const sig = signature(m);
   const reaction = m.content.kind === 'reaction';
   return (
@@ -166,6 +167,7 @@ export function ChatBubble({
           </span>
         </p>
       )}
+      {missedDevice && <p className="mt-1 text-[11px] text-muted-foreground">{missedDevice}</p>}
       {seen && <p className="mt-1 text-[11px] text-muted-foreground">{seen}</p>}
     </div>
   );

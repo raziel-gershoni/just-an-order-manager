@@ -144,12 +144,13 @@ const messageColumns = {
   hasFile: sql<boolean>`${waChatMessages.tgFileId} is not null`,
   status: waChatMessages.status,
   errorCode: waChatMessages.errorCode,
+  missedDevice: waChatMessages.missedDevice,
   createdAt: waChatMessages.createdAt,
 };
 
 function toView(r: {
   id: number; direction: ChatMessageView['direction']; source: ChatMessageView['source']; sentByName: string | null;
-  content: ChatContent; hasFile: boolean; status: ChatMessageView['status']; errorCode: number | null; createdAt: Date;
+  content: ChatContent; hasFile: boolean; status: ChatMessageView['status']; errorCode: number | null; missedDevice: boolean; createdAt: Date;
 }): ChatMessageView {
   return { ...r, createdAt: r.createdAt.toISOString() };
 }
