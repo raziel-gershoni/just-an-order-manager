@@ -2,6 +2,7 @@
 
 import { MessageCircle, BellOff } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import { waHref } from '@/lib/phone-links';
 
 export interface PickablePhone {
@@ -33,11 +34,12 @@ export function PhonePicker({
   onClose: () => void;
 }) {
   const t = useT();
+  useBackButton(onClose);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40 pl-[var(--safe-left)] pr-[var(--safe-right)] animate-fade-in" onClick={onClose}>
       <div
-        className="w-full rounded-t-2xl border-t border-border bg-card pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="w-full rounded-t-2xl border-t border-border bg-card pb-[calc(1rem+var(--safe-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 pt-4 pb-2">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import Script from 'next/script';
 import { Toaster, toast as sonnerToast } from 'sonner';
 import { TelegramProvider, useTelegram } from '@/components/providers/TelegramProvider';
@@ -13,6 +13,8 @@ import { LangCtx } from '@/hooks/useLang';
 import { useKeyboardTracking } from '@/hooks/useKeyboardTracking';
 import { t, type Lang } from '@/lib/i18n';
 import { usePathname } from 'next/navigation';
+import { followHistory, pageShown } from '@/lib/app-nav';
+import { telegramWebApp } from '@/lib/telegram-app';
 import { cn } from '@/lib/utils';
 
 function AppProviders({ children }: { children: ReactNode }) {
@@ -24,7 +26,7 @@ function AppProviders({ children }: { children: ReactNode }) {
   const [authResolved, setAuthResolved] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
   const [authAttempt, setAuthAttempt] = useState(0);
-  const { initDataRaw, ready } = useTelegram();
+  const { initDataRaw, ready, fullscreen } = useTelegram();
   useKeyboardTracking();
 
   const showToast = useCallback(
@@ -80,8 +82,21 @@ function AppProviders({ children }: { children: ReactNode }) {
   const dir = 'rtl';
   // Dark "back-office" theme: owner/manager in the settings/catalog area. Bakers stay light.
   const pathname = usePathname();
+  // What back has behind it (src/lib/app-nav.ts).
+  useEffect(() => followHistory(), []);
+  useEffect(() => {
+    if (pathname) pageShown(pathname);
+  }, [pathname]);
   const isBackOffice = pathname?.startsWith('/miniapp/settings') ?? false;
   const dark = isBackOffice && (activeGroupRole === 'owner' || activeGroupRole === 'manager');
+
+  // In fullscreen the clock and Telegram's buttons sit on the app's own background, so
+  // Telegram has to know its colour to draw them light or dark.
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fullscreen || !shell.current) return;
+    telegramWebApp()?.setHeaderColor(getComputedStyle(shell.current).getPropertyValue('--background').trim());
+  }, [fullscreen, dark]);
 
   return (
     <LangCtx.Provider value={lang}>
@@ -90,9 +105,12 @@ function AppProviders({ children }: { children: ReactNode }) {
           value={{ activeGroupId, activeGroupRole, canCreateGroup, setActiveGroupId, setActiveGroupRole }}
         >
           <div
+            ref={shell}
             dir={dir}
-            className={cn('min-h-screen bg-background text-foreground', dark && 'theme-dark')}
+            className={cn('app-shell min-h-screen bg-background text-foreground', dark && 'theme-dark')}
           >
+            {/* Behind the clock and Telegram's buttons in fullscreen, so the page doesn't scroll under them. */}
+            <div data-sticky-header className="safe-top-strip fixed inset-x-0 top-0 z-[45] bg-background" aria-hidden />
             {/* Telegram Mini App SDK — only loaded inside the gated app, not on
                 the public site. The provider polls for window.Telegram (~2s). */}
             <Script
@@ -101,6 +119,8 @@ function AppProviders({ children }: { children: ReactNode }) {
             />
             <Toaster
               position="top-center"
+              offset={{ top: 'calc(var(--safe-top) + 24px)' }}
+              mobileOffset={{ top: 'calc(var(--safe-top) + 16px)' }}
               toastOptions={{
                 className: 'font-sans',
                 style: {
@@ -120,7 +140,7 @@ function AppProviders({ children }: { children: ReactNode }) {
               />
             ) : (
               <>
-                <div className="pb-20 animate-fade-in">
+                <div className="pb-[calc(5rem+var(--safe-bottom))] animate-fade-in">
                   {children}
                   <div className="kb-spacer" aria-hidden />
                 </div>

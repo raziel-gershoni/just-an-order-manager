@@ -31,7 +31,7 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
   }
 
   return (
-    <nav data-bottom-nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-dashed border-border bg-card/80 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+    <nav data-bottom-nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-dashed border-border bg-card/80 backdrop-blur-md pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]">
       <div className="flex items-center justify-around h-14">
         {tabs.map((tab) => {
           const active = isActive(tab.href);

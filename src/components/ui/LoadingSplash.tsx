@@ -11,7 +11,7 @@ export function LoadingSplash() {
   return (
     <div
       dir="rtl"
-      className="flex min-h-screen items-center justify-center bg-background px-8 text-foreground"
+      className="flex min-h-[calc(100dvh-var(--safe-top))] items-center justify-center bg-background px-8 text-foreground"
     >
       <div className="flex w-full max-w-[280px] flex-col items-center gap-5 rounded-[8px] border border-border bg-card px-6 pb-6 pt-7 shadow-sm">
         <div className="flex w-full items-center justify-between">

@@ -70,7 +70,7 @@ export default function JoinPage() {
   if (loading) {
     return (
       <>
-        <PageHeader title={t('join.title')} />
+        <PageHeader title={t('join.title')} back={false} />
         <div className="p-4 space-y-4">
           <Card className="space-y-3">
             <div className="h-5 w-3/4 mx-auto rounded bg-muted animate-pulse" />
@@ -88,7 +88,7 @@ export default function JoinPage() {
   if (loadFailed) {
     return (
       <>
-        <PageHeader title={t('join.title')} />
+        <PageHeader title={t('join.title')} back={false} />
         <LoadError onRetry={() => setAttempt((n) => n + 1)} />
       </>
     );
@@ -97,7 +97,7 @@ export default function JoinPage() {
   if (!invite || invite.status !== 'pending') {
     return (
       <>
-        <PageHeader title={t('join.title')} />
+        <PageHeader title={t('join.title')} back={false} />
         <div className="p-4 text-center">{t('join.invalid')}</div>
       </>
     );
@@ -105,7 +105,7 @@ export default function JoinPage() {
 
   return (
     <>
-      <PageHeader title={t('join.title')} />
+      <PageHeader title={t('join.title')} back={false} />
       <div className="p-4 space-y-4 animate-fade-in">
         <Card className="text-center">
           <p className="text-lg mb-2">

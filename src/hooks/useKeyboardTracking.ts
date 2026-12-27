@@ -23,8 +23,9 @@ function ensureVisible(el: HTMLElement, vv: VisualViewport) {
   // The header and the save bar are sticky, so a field behind either is hidden
   // even though it is on screen. On iOS the visual viewport can also be panned
   // (offsetTop > 0) with the layout-viewport header out of sight above it.
-  const header = document.querySelector<HTMLElement>('[data-sticky-header]');
-  const viewTop = Math.max(header ? header.getBoundingClientRect().bottom : 0, vv.offsetTop) + MARGIN_PX;
+  // There can be two at the top: the fullscreen strip and the page's header under it.
+  const headers = [...document.querySelectorAll<HTMLElement>('[data-sticky-header]')];
+  const viewTop = Math.max(0, ...headers.map((h) => h.getBoundingClientRect().bottom), vv.offsetTop) + MARGIN_PX;
 
   // Rects are relative to the layout viewport; the visible bottom is the
   // visual viewport's. A visible bar's top is exactly that bottom minus its

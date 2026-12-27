@@ -6,6 +6,7 @@ import { he } from 'react-day-picker/locale/he';
 import { format, parseISO } from 'date-fns';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import { formatDateLong, todayStr } from '@/lib/date-utils';
 import { cn } from '@/lib/utils';
 
@@ -40,6 +41,7 @@ export function DatePicker({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  useBackButton(() => setOpen(false), open);
   const today = todayStr();
   const selected = value ? parseISO(value) : undefined;
   // react-day-picker takes a list of matchers; each present limit is one.
@@ -78,11 +80,11 @@ export function DatePicker({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/40 animate-fade-in" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40 pl-[var(--safe-left)] pr-[var(--safe-right)] animate-fade-in" onClick={() => setOpen(false)}>
           <div
             role="dialog"
             aria-label={t('form.pick_date')}
-            className="w-full rounded-t-2xl border-t border-border bg-card px-3 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            className="w-full rounded-t-2xl border-t border-border bg-card px-3 pt-3 pb-[calc(1rem+var(--safe-bottom))]"
             onClick={(e) => e.stopPropagation()}
           >
             <DayPicker

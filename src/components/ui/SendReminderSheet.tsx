@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { LoadError } from '@/components/ui/LoadError';
@@ -38,6 +39,7 @@ function measure(file: File): Promise<{ width: number; height: number }> {
 export function SendReminderSheet({ count, customerIds, phoneId, onClose, onSent }: Props) {
   const { apiFetch, apiUpload } = useApi();
   const t = useT();
+  useBackButton(onClose);
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [occasion, setOccasion] = useState<Occasion | null>(null);
@@ -134,7 +136,7 @@ export function SendReminderSheet({ count, customerIds, phoneId, onClose, onSent
   return (
     <div className="kb-lift fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-t-2xl bg-card p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="w-full max-w-md rounded-t-2xl bg-card p-5 space-y-4 pb-[calc(1.25rem+var(--safe-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="font-semibold">{t('reminders.send_to')}</h3>

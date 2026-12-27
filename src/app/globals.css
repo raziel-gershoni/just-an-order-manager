@@ -209,6 +209,44 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* The edges the staff app keeps clear. Inside Telegram's fullscreen the page also
+   covers the clock, the notch and the home bar, and Telegram's own buttons float
+   over its top: Telegram gives the phone's part and its buttons' part apart, so
+   they add up. Everything pinned to an edge measures from these, and they are 0
+   (or the browser's own inset) everywhere else. */
+:root {
+  --safe-top: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: 0px;
+  --safe-right: 0px;
+}
+html[data-tg-fullscreen] {
+  --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px))
+  );
+  --safe-left: calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  --safe-right: calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+}
+/* The home bar is behind the open keyboard, so nothing above it needs the room. */
+html[data-keyboard='open'] {
+  --safe-bottom: 0px;
+}
+.app-shell {
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+}
+.safe-top-strip {
+  height: var(--safe-top);
+}
+/* A screen laid over the app (the bread editor, the send log, the kitchen preview). */
+.app-panel {
+  position: fixed;
+  inset: var(--safe-top) 0 0;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
 /* On-screen keyboard (see useKeyboardTracking). The nav hides while it is up,
    and the page-level save bar drops from above the nav to sitting on the
    keyboard. --kb-inset is 0 where the browser resizes the viewport itself
@@ -217,7 +255,7 @@ html[data-keyboard='open'] [data-bottom-nav] {
   display: none;
 }
 .sticky-save-bar {
-  bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  bottom: calc(3.5rem + var(--safe-bottom));
 }
 .sticky-save-bar--flush {
   bottom: 0;

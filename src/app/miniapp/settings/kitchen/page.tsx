@@ -28,6 +28,8 @@ const PREVIEW_CSS = `
   font-family: var(--font-assistant), system-ui, sans-serif;
 }
 .kitchen-preview .notice, .kitchen-preview .shabbat { min-height: auto; }
+.kitchen-preview .live { padding-bottom: calc(10px + var(--safe-bottom)); }
+.kitchen-preview .shabbat { padding-bottom: calc(12px + var(--safe-bottom)); }
 `;
 
 interface Loaded {
@@ -95,7 +97,7 @@ export default function KitchenPreviewPage() {
   }, [activeGroupId, load]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div className="app-panel z-50 flex flex-col bg-background">
       <PageHeader title={t('kitchen.preview_title')} />
       {expired ? (
         <p className="p-4 text-sm text-muted-foreground" role="status">

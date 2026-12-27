@@ -5,9 +5,10 @@ import { ChevronRight, Trash2 } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
+import { useBackButton } from '@/hooks/useBackButton';
 import { Button } from '@/components/ui/Button';
 import { LoadError } from '@/components/ui/LoadError';
-import { friendlyError } from '@/lib/utils';
+import { cn, friendlyError } from '@/lib/utils';
 import type { BreadStep } from '@/lib/bread-steps';
 import type { MediaAsset } from '@/components/site-editor/MediaLibrary';
 import { DetailsSection } from './sections/DetailsSection';
@@ -169,6 +170,7 @@ export function BreadSheet({
     }
     onClose();
   }
+  const nativeBack = useBackButton(close);
 
   async function deleteType() {
     if (!window.confirm(t('catalog.delete_type_confirm'))) return;
@@ -186,17 +188,19 @@ export function BreadSheet({
   const toggle = (key: SectionKey) => () => setOpen((prev) => (prev === key ? null : key));
 
   return (
-    <div className="fixed inset-0 z-50 animate-fade-in overflow-y-auto bg-background pb-24">
+    <div className="app-panel z-50 animate-fade-in overflow-y-auto bg-background pb-24">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-card/50 px-2 py-2 backdrop-blur-sm">
-        <button
-          type="button"
-          aria-label={t('catalog.back')}
-          className="flex h-11 w-11 shrink-0 items-center justify-center"
-          onClick={close}
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-        <h1 className="truncate text-lg font-bold">{typeName}</h1>
+        {!nativeBack && (
+          <button
+            type="button"
+            aria-label={t('catalog.back')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center"
+            onClick={close}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+        <h1 className={cn('truncate text-lg font-bold', nativeBack && 'px-2 py-1')}>{typeName}</h1>
       </div>
 
       <div className="space-y-2 p-4">
