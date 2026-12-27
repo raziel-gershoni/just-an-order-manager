@@ -55,7 +55,7 @@ body {
 .kitchen .empty { margin: 28px 16px; font-size: 20px; }
 
 /* no pencil marks on a screen */
-.kitchen .tick, .kitchen .box { display: none; }
+.kitchen .tick { display: none; }
 
 /* ---- "don't forget": the breads' steps, above everything else on the day ----
    Guidance, not an alarm: the stamp purple as a frame and a filled title tab on
@@ -122,6 +122,8 @@ body {
 .kitchen .stub { width: 56px; padding: 10px 4px; background: var(--stub); }
 .kitchen .stub .no { font-size: 13px; }
 .kitchen .stub .id { font-size: 20px; }
+/* Delivery or pickup, in the room the pencil box leaves under the number. */
+.kitchen .stub .way { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--ink); }
 .kitchen .body { padding: 10px 12px 12px; }
 .kitchen .who { flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
 .kitchen .who h3 { font-size: 22px; }
@@ -129,7 +131,6 @@ body {
 .kitchen .asap-order { border-inline-start-width: 6px; }
 .kitchen .sum { font-size: 20px; }
 .kitchen .pay { font-size: 13px; padding: 2px 8px; }
-.kitchen .meta { font-size: 16px; margin-top: 8px; }
 .kitchen .note { font-size: 17px; margin-top: 6px; }
 .kitchen .status { font-size: 13px; padding: 2px 8px; margin-top: 8px; }
 

@@ -120,8 +120,21 @@ export function BakeSection({ sheet, idPrefix = '' }: { sheet: PrintSheet; idPre
 /**
  * `showAsap` is false only on the card of unanswered בהקדם orders, where every row is one and a
  * badge on each would say nothing; dated cards and the printed active view keep it.
+ *
+ * `compact` is the kitchen screen's card: no date, phone or address, and delivery or pickup under
+ * the order number, where there is room to spare, instead of on a line of its own.
  */
-export function OrderBlock({ order, showDate, showAsap = true }: { order: PrintOrder; showDate: boolean; showAsap?: boolean }) {
+export function OrderBlock({
+  order,
+  showDate,
+  showAsap = true,
+  compact = false,
+}: {
+  order: PrintOrder;
+  showDate: boolean;
+  showAsap?: boolean;
+  compact?: boolean;
+}) {
   const stamp = STATUS_STAMP[order.status];
   const where = order.isDelivery ? 'משלוח' : 'איסוף';
   // A בהקדם order says so with its badge, so the meta line only names the day:
@@ -136,10 +149,10 @@ export function OrderBlock({ order, showDate, showAsap = true }: { order: PrintO
   return (
     <article className={order.isAsap && showAsap ? 'order asap-order' : 'order'}>
       {/* The stub: id, and the box a pencil ticks when the bag is packed. */}
-      <div className="stub" aria-hidden="true">
+      <div className="stub" aria-hidden={compact ? undefined : true}>
         <span className="no">№</span>
         <span className="id">{order.id}</span>
-        <span className="box" />
+        {compact ? <span className="way">{where}</span> : <span className="box" />}
       </div>
 
       <div className="body">
@@ -166,7 +179,7 @@ export function OrderBlock({ order, showDate, showAsap = true }: { order: PrintO
           ))}
         </ul>
 
-        {(meta || order.phone) && (
+        {!compact && (meta || order.phone) && (
           <p className="meta">
             {meta}
             {meta && order.phone && ' · '}
