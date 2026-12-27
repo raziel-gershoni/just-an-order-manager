@@ -506,7 +506,7 @@ export default function DeliveriesPage() {
       {activeGroupRole === 'owner' || activeGroupRole === 'manager' ? (
         <PageHeader title={t('deliv.today')} />
       ) : (
-        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/90 px-5 py-3 backdrop-blur">
+        <div className="sticky top-[var(--safe-top)] z-20 flex items-center gap-2 border-b border-border bg-background/90 px-5 py-3 backdrop-blur">
           <Truck className="h-5 w-5 text-primary" />
           <h1 className="text-lg font-bold">{t('deliv.today')}</h1>
         </div>

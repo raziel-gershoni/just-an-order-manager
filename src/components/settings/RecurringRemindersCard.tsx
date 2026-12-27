@@ -5,6 +5,8 @@ import { ChevronRight, Repeat, ScrollText } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useToast } from '@/hooks/useToast';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
+import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { ReminderLog } from '@/components/ui/ReminderLog';
@@ -73,18 +75,21 @@ export function RecurringRemindersCard({ groupId, initialEnabled }: { groupId: n
 /** The send log, full screen over settings, like the catalogue's bread sheet. */
 function ReminderLogSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
+  const nativeBack = useBackButton(onClose);
   return (
-    <div role="dialog" aria-label={t('reminders.log')} className="fixed inset-0 z-50 animate-fade-in overflow-y-auto bg-background pb-24">
+    <div role="dialog" aria-label={t('reminders.log')} className="app-panel z-50 animate-fade-in overflow-y-auto bg-background pb-24">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-card/50 px-2 py-2 backdrop-blur-sm">
-        <button
-          type="button"
-          aria-label={t('general.back')}
-          className="flex h-11 w-11 shrink-0 items-center justify-center"
-          onClick={onClose}
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
-        <h1 className="truncate text-lg font-bold">{t('reminders.log')}</h1>
+        {!nativeBack && (
+          <button
+            type="button"
+            aria-label={t('general.back')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center"
+            onClick={onClose}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+        <h1 className={cn('truncate text-lg font-bold', nativeBack && 'px-2 py-1')}>{t('reminders.log')}</h1>
       </div>
       <div className="p-4">
         <ReminderLog />

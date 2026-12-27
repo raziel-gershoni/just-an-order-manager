@@ -2,6 +2,7 @@
 
 import { CalendarCheck, Repeat, type LucideIcon } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import type { NextChangeSection } from '@/lib/order-next-change-types';
 
 /** "פריטים ומחיר, הערה ויום" — the waiting change's sections, in words. */
@@ -31,6 +32,7 @@ export function NextChangeConflictSheet({
   onClose: () => void;
 }) {
   const t = useT();
+  useBackButton(onClose);
   const words = sectionsLabel(t, sections);
   const title = date ? t('orders.next_conflict_title').replace('{date}', date) : t('orders.next_conflict_title_undated');
   const options: { follow: boolean; icon: LucideIcon; label: string; hint: string }[] = [
@@ -49,11 +51,11 @@ export function NextChangeConflictSheet({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40 pl-[var(--safe-left)] pr-[var(--safe-right)] animate-fade-in" onClick={onClose}>
       <div
         role="dialog"
         aria-label={title}
-        className="w-full rounded-t-2xl border-t border-border bg-card pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="w-full rounded-t-2xl border-t border-border bg-card pb-[calc(1rem+var(--safe-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 pt-4 pb-2">

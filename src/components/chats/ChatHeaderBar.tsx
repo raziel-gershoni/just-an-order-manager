@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
-import { useChatBack } from '@/hooks/useChatBack';
+import { useGoBack } from '@/hooks/useBackButton';
+import { useTelegram } from '@/components/providers/TelegramProvider';
 import type { ChatHeader } from '@/lib/wa-chat-types';
 import { shownNumber } from '@/lib/wa-chat-view';
 import { NUMBER_LIKE } from '@/lib/wa-chat-list';
@@ -29,15 +30,18 @@ export function ChatHeaderBar({
   onSave: () => void;
 }) {
   const t = useT();
-  const goBack = useChatBack();
+  const goBack = useGoBack();
+  const { nativeBack } = useTelegram();
   const many = chat.customers.length > 1;
   const number = shownNumber(chat.display, chat.phone);
   return (
-    <div data-sticky-header className="sticky top-0 z-30 border-b border-border bg-card/90 px-4 py-2 backdrop-blur-sm">
+    <div data-sticky-header className="sticky top-[var(--safe-top)] z-30 border-b border-border bg-card/90 px-4 py-2 backdrop-blur-sm">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={goBack} aria-label={t('chats.back')} className="-ms-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-muted">
-          <ChevronRight className="h-5 w-5 text-muted-foreground" />
-        </button>
+        {!nativeBack && (
+          <button type="button" onClick={goBack} aria-label={t('chats.back')} className="-ms-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg active:bg-muted">
+            <ChevronRight className="h-5 w-5 text-muted-foreground" />
+          </button>
+        )}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold leading-tight tracking-tight">
             {NUMBER_LIKE.test(chat.display) ? <span dir="ltr">{chat.display}</span> : chat.display}

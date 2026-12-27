@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { friendlyError } from '@/lib/utils';
@@ -26,6 +27,7 @@ export function SaveCustomerSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const t = useT();
+  useBackButton(onClose);
   const shown = localPhoneDisplay(phone) ?? `+${phone}`;
 
   async function save() {
@@ -68,7 +70,7 @@ export function SaveCustomerSheetView({
   return (
     <div className="kb-lift fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
-        className="w-full max-w-md space-y-4 rounded-t-2xl bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+        className="w-full max-w-md space-y-4 rounded-t-2xl bg-card p-5 pb-[calc(1.25rem+var(--safe-bottom))]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={t('chats.save_title')}

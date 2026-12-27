@@ -287,18 +287,6 @@ export function validChatId(raw: string | undefined): number | null {
   return raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 }
 
-const bare = (path: string) => path.split(/[?#]/)[0].replace(/\/+$/, '');
-
-/**
- * Where a chat's back arrow goes. The page the app was opened on has nothing behind it
- * (a Telegram button opens a chat as the first page), so there it goes to the chat list;
- * on any other page, or one reached by moving around, it goes back. An unknown entry page is the list.
- */
-export function backTarget(entryPath: string | null, currentPath: string): 'list' | 'back' {
-  if (entryPath === null) return 'list';
-  return bare(entryPath) === bare(currentPath) ? 'list' : 'back';
-}
-
 /** The number under a chat's name in the header, or null when there is none or the name already is the number. */
 export function shownNumber(display: string, phone: string | null): string | null {
   if (phone === null) return null;

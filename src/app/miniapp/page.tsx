@@ -137,7 +137,7 @@ export default function Dashboard() {
   // the app is for staff, who come in through an invite link.
   if (!activeGroupId && !canCreateGroup) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center px-8 animate-fade-in">
+      <div className="flex min-h-[calc(100dvh-var(--safe-top))] flex-col items-center justify-center px-8 animate-fade-in">
         <div className="w-full max-w-[320px] text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
             <Wheat className="h-8 w-8 text-primary" />
@@ -151,7 +151,7 @@ export default function Dashboard() {
 
   if (!activeGroupId) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center px-8 animate-fade-in">
+      <div className="flex min-h-[calc(100dvh-var(--safe-top))] flex-col items-center justify-center px-8 animate-fade-in">
         <div className="w-full max-w-[320px]">
           <div className="mb-6 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">

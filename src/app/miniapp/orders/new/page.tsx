@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useGoBack } from '@/hooks/useBackButton';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
 import { useT } from '@/hooks/useLang';
@@ -120,6 +121,8 @@ function OrderFormContent() {
   const toast = useToast();
 
   const editId = searchParams.get('edit');
+  // An edit is opened from its order, so saving goes back there (a new visit would leave the form behind it).
+  const goBack = useGoBack(editId ? `/miniapp/orders/${editId}` : undefined);
   const presetCustomerId = searchParams.get('customerId');
   const isEdit = !!editId;
   // "From the next occurrence": the same form, saving what the next order of a
@@ -581,11 +584,11 @@ function OrderFormContent() {
       } else {
         toast.success(t('orders.next_change_none'));
       }
-      router.push(`/miniapp/orders/${editId}`);
+      goBack();
     } catch (e) {
       if ((e as { status?: number }).status === 409) {
         toast.error(t('orders.next_change_too_late'));
-        router.replace(`/miniapp/orders/${editId}`);
+        goBack();
       } else {
         toast.error(friendlyError(e, t('orders.update_failed')));
       }
@@ -620,7 +623,7 @@ function OrderFormContent() {
           }),
         });
         toast.success(t('orders.updated'));
-        router.push(`/miniapp/orders/${editId}`);
+        goBack();
       } else {
         await apiFetch('/orders', {
           method: 'POST',

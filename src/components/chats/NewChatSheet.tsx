@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageCircle, Search } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoadError } from '@/components/ui/LoadError';
@@ -34,6 +35,7 @@ export function chatNumbersOf(customers: SheetCustomer[]) {
 export function NewChatSheet({ onClose }: { onClose: () => void }) {
   const { apiFetch } = useApi();
   const t = useT();
+  useBackButton(onClose);
   const [number, setNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { openChat, opening } = useOpenChat({ onOpened: onClose, onError: setError });
@@ -125,7 +127,7 @@ export function NewChatSheetView({
   return (
     <div className="kb-lift fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={onClose}>
       <div
-        className="flex max-h-[85vh] w-full max-w-md flex-col rounded-t-2xl bg-card pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="flex max-h-[85vh] w-full max-w-md flex-col rounded-t-2xl bg-card pb-[calc(1rem+var(--safe-bottom))]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label={t('chats.new_title')}

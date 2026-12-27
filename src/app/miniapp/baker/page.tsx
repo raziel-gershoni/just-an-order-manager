@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
 import { useT, useLang } from '@/hooks/useLang';
+import { useBackButton, useGoBack } from '@/hooks/useBackButton';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -70,6 +71,8 @@ export default function BakerPage() {
   const { apiFetch } = useApi();
   const { activeGroupId } = useGroup();
   const t = useT();
+  // Opened from settings and has no tab of its own.
+  useBackButton(useGoBack());
   const lang = useLang();
 
   const [date, setDate] = useState<string | null>(null);

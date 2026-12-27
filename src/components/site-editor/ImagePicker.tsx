@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useT } from '@/hooks/useLang';
+import { useBackButton } from '@/hooks/useBackButton';
 import type { MediaAsset } from './MediaLibrary';
 import { ImagePlus, X } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export function ImagePicker({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  useBackButton(() => setOpen(false), open);
   const current = assets.find((a) => a.id === value) ?? null;
 
   return (
@@ -42,9 +44,9 @@ export function ImagePicker({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-background/95 p-5" onClick={() => setOpen(false)}>
+        <div className="app-panel z-50 flex flex-col bg-background/95 py-5" onClick={() => setOpen(false)}>
           <div
-            className="mx-auto flex w-full max-w-md flex-col overflow-hidden"
+            className="mx-auto flex w-full max-w-[calc(28rem+2.5rem)] flex-col overflow-hidden px-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">

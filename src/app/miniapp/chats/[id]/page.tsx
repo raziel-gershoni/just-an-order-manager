@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useChatBack } from '@/hooks/useChatBack';
+import { useBackButton, useGoBack } from '@/hooks/useBackButton';
+import { useTelegram } from '@/components/providers/TelegramProvider';
 import { MessagesSquare } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
@@ -51,6 +52,8 @@ export default function ChatPage() {
   useEffect(() => {
     if (refused) router.replace('/miniapp');
   }, [refused, router]);
+  // Here, not in the header, so back works while the chat loads or can't be found too.
+  useBackButton(useGoBack(), !refused);
   if (refused || !activeGroupId) return null;
   const chatId = validChatId(params.id);
   if (chatId === null) return <ChatNotFound />;
@@ -60,10 +63,13 @@ export default function ChatPage() {
 
 function ChatNotFound() {
   const t = useT();
-  const goBack = useChatBack();
+  const goBack = useGoBack();
+  const { nativeBack } = useTelegram();
   return (
     <div className="space-y-4 p-5">
-      <button type="button" onClick={goBack} className="text-sm font-medium text-primary">{t('chats.back')}</button>
+      {!nativeBack && (
+        <button type="button" onClick={goBack} className="text-sm font-medium text-primary">{t('chats.back')}</button>
+      )}
       <EmptyState icon={MessagesSquare} title={t('chats.chat_not_found')} />
     </div>
   );
