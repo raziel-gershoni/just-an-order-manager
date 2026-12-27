@@ -12,9 +12,18 @@ import { cn } from '@/lib/utils';
  */
 export type PhoneMessaging = 'on' | 'muted' | 'none';
 
-export function messagingOf(p: { notify: boolean; hasWhatsapp: boolean }): PhoneMessaging {
-  if (!p.hasWhatsapp) return 'none';
+export function messagingOf(p: { notify: boolean; hasWhatsapp?: boolean }): PhoneMessaging {
+  if (p.hasWhatsapp === false) return 'none';
   return p.notify ? 'on' : 'muted';
+}
+
+/**
+ * How many of a customer's numbers an invitation sent to the whole customer
+ * goes to: the ones on WhatsApp and not silenced, as POST /api/reminders/send
+ * picks them. Zero means there is nobody to send to.
+ */
+export function invitedPhoneCount(phones: { notify: boolean; hasWhatsapp?: boolean }[]): number {
+  return phones.filter((p) => messagingOf(p) === 'on').length;
 }
 
 /**

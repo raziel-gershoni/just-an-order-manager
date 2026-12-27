@@ -144,7 +144,7 @@ Revive the parked manual send and fix its templates in code.
   - the customer list's select mode;
   - the send button on the customer screen;
   - the per-phone send button.
-- **Select all.** Select mode gains "בחירת הכל", which selects every customer shown, under the current search. Customers who opted out stay unselectable, as today. Pressed again, it clears.
+- **Select all.** Select mode gains "בחירת הכל", which selects every customer shown, under the current search. Customers who opted out stay unselectable, as today, and so (since 2026-12-27) do those with no number the send would use: none on WhatsApp, all silenced, or no number at all; the row says which. Pressed again, it clears.
 - **Send route** (`/api/reminders/send`):
   - `occasion: 'shabbat'` sends `order_invite_shabbat`, and `'week_start'` sends `order_invite_week`, with `{ marketing: true }`.
   - It no longer reads `reminder_templates` or rotates templates.

@@ -17,6 +17,7 @@ import { HandlerPicker, type GroupMember } from '@/components/customers/HandlerP
 import { useOpenChat } from '@/hooks/useOpenChat';
 import { parseChatNumber } from '@/lib/wa-chat-types';
 import { PhonePicker } from '@/components/customers/PhonePicker';
+import { invitedPhoneCount } from '@/components/customers/PhoneMessagingSheet';
 import { waHref, openExternal } from '@/lib/phone-links';
 import { daysAgoFromCount } from '@/lib/date-utils';
 import { temperatureRank, type Temperature, type TemperatureBand } from '@/lib/customer-temperature';
@@ -120,12 +121,12 @@ export default function CustomersPage() {
   // there is no second toggle for it.
   const [view, setView] = useState<'list' | 'temperature'>('list');
 
-  function toggleSelect(id: number, optOut?: boolean) {
-    if (optOut) return; // opted-out customers can't be selected
+  function toggleSelect(c: Customer) {
+    if (notInvitable(c) !== null) return;
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(c.id)) next.delete(c.id);
+      else next.add(c.id);
       return next;
     });
   }
@@ -154,6 +155,7 @@ export default function CustomersPage() {
   }
 
   useEffect(() => {
+    exitSelect(); // a selection belongs to the group it was made in
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGroupId]);
@@ -205,6 +207,18 @@ export default function CustomersPage() {
   function allSilenced(c: Customer): boolean {
     const onWhatsApp = c.phones.filter((p) => p.hasWhatsapp !== false);
     return onWhatsApp.length > 0 && onWhatsApp.every((p) => !p.notify);
+  }
+
+  /**
+   * Why an invitation can't reach this customer, or null when it can. The send
+   * skips the same customers, so picking one would promise a message that
+   * never goes out.
+   */
+  function notInvitable(c: Customer): string | null {
+    if (c.reminderOptOut) return t('reminders.opt_out_on');
+    if (invitedPhoneCount(c.phones) > 0) return null;
+    if (c.phones.length === 0) return t('customers.no_phones');
+    return t(offWhatsApp(c) ? 'customers.no_whatsapp' : 'customers.msg_muted');
   }
 
   // Telegram's WebView can't dial (tel: is dropped), so the number on the
@@ -319,8 +333,8 @@ export default function CustomersPage() {
     return members.find((m) => m.userId === handlerUserId)?.name ?? t('customers.handler_unknown');
   }
   // Select all takes every customer the list shows now (the search narrows it),
-  // except the opted-out ones, which can't be picked one by one either.
-  const selectable = filtered.filter((c) => !c.reminderOptOut);
+  // except the ones an invitation can't reach, who can't be picked one by one either.
+  const selectable = filtered.filter((c) => notInvitable(c) === null);
   const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.id));
   function toggleSelectAll() {
     setSelected((prev) => {
@@ -333,7 +347,7 @@ export default function CustomersPage() {
     });
   }
   const selectedPhoneCount = [...selected].reduce(
-    (sum, id) => sum + (customers.find((c) => c.id === id)?.phones.length ?? 0),
+    (sum, id) => sum + invitedPhoneCount(customers.find((c) => c.id === id)?.phones ?? []),
     0
   );
 
@@ -459,6 +473,7 @@ export default function CustomersPage() {
           {filtered.map((c, idx) => {
             const firstPhone = c.phones[0]?.phone;
             const extraCount = c.phones.length - 1;
+            const blocked = selectMode ? notInvitable(c) : null;
             const rowInner = (
               <div
                 className={cn(
@@ -469,7 +484,7 @@ export default function CustomersPage() {
                   view === 'temperature' && TEMPERATURE_TINT[tempOf(c).band],
                   selectMode && selected.has(c.id) ? 'bg-primary/5' : 'hover:bg-muted/40',
                   idx > 0 && 'border-t border-dashed border-border',
-                  selectMode && c.reminderOptOut && 'opacity-40'
+                  blocked !== null && 'opacity-60'
                 )}
               >
                 <DocketStub id={c.id} width={idW} />
@@ -479,7 +494,7 @@ export default function CustomersPage() {
                       type="checkbox"
                       checked={selected.has(c.id)}
                       readOnly
-                      disabled={c.reminderOptOut}
+                      disabled={blocked !== null}
                       className="h-4 w-4 accent-primary shrink-0"
                     />
                   )}
@@ -530,9 +545,14 @@ export default function CustomersPage() {
                     )}
                   </div>
                   {selectMode ? (
-                    c.reminderOptOut && (
-                      <span className="ms-auto text-[10px] font-medium text-destructive/70 shrink-0">
-                        {t('reminders.opt_out_on')}
+                    blocked !== null && (
+                      <span
+                        className={cn(
+                          'ms-auto text-[11px] font-medium shrink-0',
+                          c.reminderOptOut ? 'text-destructive' : 'text-foreground'
+                        )}
+                      >
+                        {blocked}
                       </span>
                     )
                   ) : (
@@ -614,7 +634,7 @@ export default function CustomersPage() {
               </div>
             );
             return selectMode ? (
-              <div key={c.id} onClick={() => toggleSelect(c.id, c.reminderOptOut)} className="cursor-pointer">
+              <div key={c.id} onClick={() => toggleSelect(c)} className="cursor-pointer">
                 {rowInner}
               </div>
             ) : (

@@ -17,6 +17,7 @@ import { SendReminderSheet } from '@/components/ui/SendReminderSheet';
 import {
   PhoneMessagingButton,
   PhoneMessagingSheet,
+  invitedPhoneCount,
   messagingOf,
   messagingPatch,
   type PhoneMessaging,
@@ -395,7 +396,7 @@ export default function CustomerDetailPage() {
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-muted-foreground">{t('customers.phones')}</span>
             <div className="flex items-center gap-1">
-              {isAdmin && customer.phones.length > 0 && (
+              {isAdmin && invitedPhoneCount(customer.phones) > 0 && (
                 <Button
                   size="icon"
                   variant="ghost"
@@ -403,7 +404,7 @@ export default function CustomerDetailPage() {
                   aria-label={t('reminders.send')}
                   title={customer.reminderOptOut ? t('reminders.opt_out_on') : t('reminders.send')}
                   disabled={customer.reminderOptOut}
-                  onClick={() => setShowSend({ customerIds: [customer.id], count: customer.phones.length })}
+                  onClick={() => setShowSend({ customerIds: [customer.id], count: invitedPhoneCount(customer.phones) })}
                 >
                   <Send className="h-4 w-4 text-primary" />
                 </Button>

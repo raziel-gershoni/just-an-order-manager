@@ -183,7 +183,7 @@ export const POST = withGroup(async (request, auth, groupId) => {
     {
       customer: {
         ...customer,
-        phones: cleanPhone ? [{ phone: cleanPhone, hasWhatsapp: true }] : [],
+        phones: cleanPhone ? [{ phone: cleanPhone, notify: true, hasWhatsapp: true }] : [],
         temperature: temperatureOf(NO_ORDERS, todayStr()),
       },
     },
