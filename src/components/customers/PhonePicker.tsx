@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageCircle, BellOff } from 'lucide-react';
+import { MessageCircle, MessagesSquare, BellOff } from 'lucide-react';
 import { useT } from '@/hooks/useLang';
 import { waHref } from '@/lib/phone-links';
 
@@ -55,7 +55,11 @@ export function PhonePicker({
             const cls = 'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-start transition-colors hover:bg-muted/50';
             const content = (
               <>
-                <MessageCircle className="h-4 w-4 shrink-0 text-success" />
+                {onPick ? (
+                  <MessagesSquare className="h-4 w-4 shrink-0 text-primary" />
+                ) : (
+                  <MessageCircle className="h-4 w-4 shrink-0 text-success" />
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
                     {p.name?.trim() || t('customers.phone')}

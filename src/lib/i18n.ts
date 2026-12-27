@@ -173,6 +173,7 @@ const translations: Record<string, string> = {
   'customers.view_list': 'רשימה',
   'customers.view_temperature': 'טמפרטורה',
   'customers.pick_phone': 'לאיזה מספר לשלוח',
+  'customers.open_chat': 'שיחה באפליקציה',
   'customers.msg_title': 'הודעות למספר הזה',
   'customers.msg_change': 'שינוי',
   'customers.msg_on_hint': 'אישורי הזמנה, עדכונים ותזכורות בוואטסאפ',

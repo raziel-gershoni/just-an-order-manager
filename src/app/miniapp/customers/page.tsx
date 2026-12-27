@@ -11,11 +11,10 @@ import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { Input } from '@/components/ui/Input';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SendReminderSheet } from '@/components/ui/SendReminderSheet';
-import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircle, CheckSquare, Square, Send, MessageCircle, MessageCircleOff, BellOff } from 'lucide-react';
+import { Search, UserPlus, Users, ChevronRight, ChevronLeft, SearchX, AlertCircle, CheckSquare, Square, Send, MessageCircle, MessageCircleOff, MessagesSquare, BellOff } from 'lucide-react';
 import { getInitial } from '@/lib/name-utils';
 import { HandlerPicker, type GroupMember } from '@/components/customers/HandlerPicker';
 import { useOpenChat } from '@/hooks/useOpenChat';
-import { chatButtonTarget } from '@/lib/wa-chat-view';
 import { PhonePicker } from '@/components/customers/PhonePicker';
 import { waHref, openExternal } from '@/lib/phone-links';
 import { daysAgoFromCount } from '@/lib/date-utils';
@@ -61,6 +60,9 @@ const NO_TEMPERATURE: Temperature = {
 
 const tempOf = (c: Customer): Temperature => c.temperature ?? NO_TEMPERATURE;
 
+/** Where a row's message button leads: the bakery's chat in the app, or WhatsApp on this phone. */
+type MessageTarget = 'chat' | 'whatsapp';
+
 const TEMPERATURE_TINT: Record<TemperatureBand, string> = {
   booked: '',
   fresh: '',
@@ -90,7 +92,6 @@ export default function CustomersPage() {
   const { apiFetch } = useApi();
   const { activeGroupId, activeGroupRole } = useGroup();
   const isAdmin = (activeGroupRole === 'owner' || activeGroupRole === 'manager');
-  const opensChat = chatButtonTarget(activeGroupRole) === 'chat';
   const { openChat, opening: openingChat } = useOpenChat();
   const t = useT();
   const lang = useLang();
@@ -112,7 +113,7 @@ export default function CustomersPage() {
   const [membersState, setMembersState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [savingHandler, setSavingHandler] = useState(false);
-  const [phonePickerFor, setPhonePickerFor] = useState<number | null>(null);
+  const [phonePickerFor, setPhonePickerFor] = useState<{ customerId: number; target: MessageTarget } | null>(null);
   // The temperature view is the same list read for a different question, so it
   // is a mode rather than a screen — and the mode owns the sort, which is why
   // there is no second toggle for it.
@@ -212,13 +213,13 @@ export default function CustomersPage() {
     }
   }
 
-  function openWhatsApp(c: Customer) {
+  function message(c: Customer, target: MessageTarget) {
     const list = dialable(c);
     // One number is the common case (13 of 17 customers) and deserves no
     // intervening tap. Two is a real question — both customers who have two
     // have labelled them — so it opens the picker.
     if (list.length === 1) {
-      if (opensChat) {
+      if (target === 'chat') {
         openChat(list[0].phone);
         return;
       }
@@ -226,7 +227,7 @@ export default function CustomersPage() {
       if (href) openExternal(href);
       return;
     }
-    setPhonePickerFor(c.id);
+    setPhonePickerFor({ customerId: c.id, target });
   }
 
   function openPicker(customerId: number) {
@@ -302,7 +303,7 @@ export default function CustomersPage() {
   const hasSearch = search.trim() !== '';
   const picked = pickerFor == null ? null : customers.find((c) => c.id === pickerFor) ?? null;
   const phonePicked =
-    phonePickerFor == null ? null : customers.find((c) => c.id === phonePickerFor) ?? null;
+    phonePickerFor == null ? null : customers.find((c) => c.id === phonePickerFor.customerId) ?? null;
 
   function handlerLabel(handlerUserId: number | null): string {
     if (handlerUserId == null) return t('customers.handler_unassigned');
@@ -528,55 +529,76 @@ export default function CustomersPage() {
                     )
                   ) : (
                     <div className="ms-auto flex shrink-0 items-center gap-1">
-                      {view === 'temperature' && tempOf(c).daysSince != null && (
-                        <span className="text-[11px] tabular-nums text-muted-foreground">
-                          {daysAgoFromCount(tempOf(c).daysSince!)}
-                        </span>
-                      )}
-                      {offWhatsApp(c) && (
-                        <button
-                          type="button"
-                          aria-label={`${t('customers.no_whatsapp_copy')} · ${c.name}`}
-                          title={t('customers.no_whatsapp_copy')}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            copyNumber(c);
-                          }}
-                          className="-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-muted-foreground/60 transition-colors hover:bg-muted"
-                        >
-                          <MessageCircleOff className="h-4 w-4" />
-                        </button>
-                      )}
-                      {dialable(c).length > 0 && (
-                        // Still the chat button when every number is silenced —
-                        // a person can always write — but it wears the crossed-out
-                        // bell, so the list shows who gets no automatic messages
-                        // without spending another icon on the row.
-                        <button
-                          type="button"
-                          aria-label={
-                            allSilenced(c)
-                              ? `WhatsApp · ${c.name} · ${t('customers.notify_off')}`
-                              : `WhatsApp · ${c.name}`
-                          }
-                          title={allSilenced(c) ? t('customers.notify_off') : undefined}
-                          aria-busy={openingChat}
-                          onClick={(e) => {
-                            // Not `disabled`: inside the row's link a tap on a disabled button can fall through and open the customer.
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (openingChat) return;
-                            openWhatsApp(c);
-                          }}
-                          className={cn(
-                            '-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-success transition-colors hover:bg-success/10',
-                            openingChat && 'animate-pulse opacity-50'
+                      {/* Above the buttons, not beside them: next to two buttons it left the name no room. */}
+                      <div className="flex flex-col items-center gap-1">
+                        {view === 'temperature' && tempOf(c).daysSince != null && (
+                          <span className="text-[11px] leading-none tabular-nums text-muted-foreground">
+                            {daysAgoFromCount(tempOf(c).daysSince!)}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1">
+                          {offWhatsApp(c) && (
+                            <button
+                              type="button"
+                              aria-label={`${t('customers.no_whatsapp_copy')} · ${c.name}`}
+                              title={t('customers.no_whatsapp_copy')}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                copyNumber(c);
+                              }}
+                              className="-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-muted-foreground/60 transition-colors hover:bg-muted"
+                            >
+                              <MessageCircleOff className="h-4 w-4" />
+                            </button>
                           )}
-                        >
-                          {allSilenced(c) ? <BellOff className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
-                        </button>
-                      )}
+                          {isAdmin && dialable(c).length > 0 && (
+                            // The bakery's own chat, with the icon of its tab; WhatsApp on this phone is the green one beside it.
+                            <button
+                              type="button"
+                              aria-label={`${t('customers.open_chat')} · ${c.name}`}
+                              title={t('customers.open_chat')}
+                              aria-busy={openingChat}
+                              onClick={(e) => {
+                                // Not `disabled`: inside the row's link a tap on a disabled button can fall through and open the customer.
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (openingChat) return;
+                                message(c, 'chat');
+                              }}
+                              className={cn(
+                                '-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-primary transition-colors hover:bg-primary/10',
+                                openingChat && 'animate-pulse opacity-50'
+                              )}
+                            >
+                              <MessagesSquare className="h-4 w-4" />
+                            </button>
+                          )}
+                          {dialable(c).length > 0 && (
+                            // Still the WhatsApp button when every number is silenced —
+                            // a person can always write — but it wears the crossed-out
+                            // bell, so the list shows who gets no automatic messages
+                            // without spending another icon on the row.
+                            <button
+                              type="button"
+                              aria-label={
+                                allSilenced(c)
+                                  ? `WhatsApp · ${c.name} · ${t('customers.notify_off')}`
+                                  : `WhatsApp · ${c.name}`
+                              }
+                              title={allSilenced(c) ? t('customers.notify_off') : undefined}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                message(c, 'whatsapp');
+                              }}
+                              className="-my-1 flex h-9 w-9 items-center justify-center rounded-lg py-1 text-success transition-colors hover:bg-success/10"
+                            >
+                              {allSilenced(c) ? <BellOff className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
+                            </button>
+                          )}
+                        </div>
+                      </div>
                       <Chevron className="h-4 w-4 text-muted-foreground/30" />
                     </div>
                   )}
@@ -623,7 +645,7 @@ export default function CustomersPage() {
         <PhonePicker
           customerName={phonePicked.name}
           phones={dialable(phonePicked)}
-          onPick={opensChat ? (p) => openChat(p.phone) : undefined}
+          onPick={phonePickerFor?.target === 'chat' ? (p) => openChat(p.phone) : undefined}
           onClose={() => setPhonePickerFor(null)}
         />
       )}

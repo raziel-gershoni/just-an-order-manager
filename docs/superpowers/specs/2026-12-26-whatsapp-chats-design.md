@@ -22,7 +22,7 @@ The owner wants to stop using their personal WhatsApp for the bakery: one number
   - "seen by" under the customer's last message;
   - nobody owns a chat: whoever answers is picking it up;
   - live refresh only while the screen is on.
-- **The WhatsApp buttons on the customer list and a customer's screen open the bakery chat in the app** for owners and managers, instead of WhatsApp on their own phone (option a, "go with recommended").
+- **The WhatsApp buttons on the customer list and a customer's screen open the bakery chat in the app** for owners and managers, instead of WhatsApp on their own phone (option a, "go with recommended"). **Changed 2026-12-27, before it shipped:** the owner also needs the old button, so each number has both: the chat in the app, and the green WhatsApp button as it was.
 - **Customers see blue ticks** when someone from the bakery opens their chat in the app (option a, same answer).
 - **The payment number** is typed in settings by the owner after B deploys. Nothing in C touches it.
 
@@ -162,7 +162,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 ### Starting a chat
 
 - "+ שיחה חדשה" on the list: type a number, or pick a customer and one of their WhatsApp numbers. The chat opens, made if it didn't exist. It has an empty history and the invitation buttons, since the window is closed.
-- A customer's screen and the customer list open a number's chat through their existing WhatsApp buttons (see Customers and chats), the same way.
+- A customer's screen and the customer list open a number's chat through a button of their own beside the WhatsApp one (see Customers and chats), the same way.
 - An invitation to an unsaved number is recorded in the chat only. The invitations' send log (`reminder_sends`) needs a customer and a phone row, so it keeps logging saved customers only, as today.
 - **Sharing the send path:** sending an invitation from a chat goes through the same send code as the customer-list invitations (`POST /api/reminders/send`), generalised to take a bare number. The opt-out rule and the template choice stay in that one place.
 
@@ -193,7 +193,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 - **Which customer** a chat belongs to is worked out from the number when it is shown, through the same normalisation `findCustomersByPhone` uses. Saving a customer with that number links the chat with no other step. Removing the number unlinks it.
 - **Several bakeries:** an incoming message matched to customers in two bakeries goes into each bakery's own chat, as B forwards it to each. A number no customer has goes to the public site's bakery (`PUBLIC_SITE_GROUP_ID`), as B does.
 - **"שמירה כלקוח"** opens the new-customer form with the number and WhatsApp's name filled in.
-- **The existing WhatsApp buttons** (the customer list row and its number picker, and each number on a customer's screen) open that number's chat in the app for owners and managers, instead of `wa.me` on the staff member's own phone. A baker, who has no chats, keeps today's `wa.me` button (my call: bakers don't get chats, and taking the button away was not asked). The driver's button on the deliveries screen stays `wa.me`.
+- **The existing WhatsApp buttons** (the customer list row and its number picker, and each number on a customer's screen) stay as they were (`wa.me`, the staff member's own phone and number), and owners and managers get a second button beside each, with the icon of the chats tab, that opens that number's chat in the app (changed 2026-12-27; it first replaced the `wa.me` button). What is written from the phone doesn't show in the app's chat and doesn't clear its waiting mark. A baker, who has no chats, keeps today's `wa.me` button (my call: bakers don't get chats, and taking the button away was not asked). The driver's button on the deliveries screen stays `wa.me`.
 
 ### Media
 

@@ -5,7 +5,6 @@ import { useParams } from 'next/navigation';
 import { useApi } from '@/hooks/useApi';
 import { useGroup } from '@/hooks/useGroup';
 import { useOpenChat } from '@/hooks/useOpenChat';
-import { chatButtonTarget } from '@/lib/wa-chat-view';
 import { useT, useLang } from '@/hooks/useLang';
 import { useToast } from '@/hooks/useToast';
 import { Card } from '@/components/ui/Card';
@@ -27,7 +26,7 @@ import { DateGroupHeader } from '@/components/ui/DateGroupHeader';
 import { docketWidth } from '@/components/ui/DocketStub';
 import { t as translate } from '@/lib/i18n';
 import { cn, friendlyError } from '@/lib/utils';
-import { Plus, Banknote, Pencil, Repeat, Trash2, Check, X, MessageCircle, MessageCircleOff, Copy, UserPlus, Send, Navigation, CopyPlus, ChevronLeft } from 'lucide-react';
+import { Plus, Banknote, Pencil, Repeat, Trash2, Check, X, MessageCircle, MessageCircleOff, MessagesSquare, Copy, UserPlus, Send, Navigation, CopyPlus, ChevronLeft } from 'lucide-react';
 import { formatWeekdayShort } from '@/lib/date-utils';
 import { buildWazeLink } from '@/lib/delivery';
 import Link from 'next/link';
@@ -445,13 +444,14 @@ export default function CustomerDetailPage() {
                 </div>
               </div>
             ) : (
-              <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
+              // The buttons drop to a line of their own when they don't fit beside the number.
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
                 <div className="min-w-0">
                   {p.name && <div className="text-xs text-muted-foreground truncate">{p.name}</div>}
                   <button
                     type="button"
                     onClick={() => copyPhone(p.phone)}
-                    className={'tabular-nums inline-flex min-h-[44px] items-center gap-1.5 hover:underline ' + (p.notify && p.hasWhatsapp ? 'text-primary' : 'text-muted-foreground')}
+                    className={'tabular-nums inline-flex min-h-[44px] whitespace-nowrap items-center gap-1.5 hover:underline ' + (p.notify && p.hasWhatsapp ? 'text-primary' : 'text-muted-foreground')}
                     dir="ltr"
                     aria-label={`העתק מספר ${p.phone}`}
                     title="העתק מספר"
@@ -460,7 +460,7 @@ export default function CustomerDetailPage() {
                     <Copy className="h-3.5 w-3.5 opacity-50" />
                   </button>
                 </div>
-                <div className="flex gap-1 shrink-0">
+                <div className="ms-auto flex flex-wrap justify-end gap-1">
                   {/* One control for whether the number is messaged: on, silenced,
                       or not on WhatsApp. */}
                   {isAdmin && (
@@ -478,32 +478,32 @@ export default function CustomerDetailPage() {
                       <Send className="h-4 w-4" />
                     </button>
                   )}
+                  {isAdmin && p.hasWhatsapp && (
+                    <button
+                      type="button"
+                      aria-label={t('customers.open_chat')}
+                      title={t('customers.open_chat')}
+                      disabled={openingChat}
+                      onClick={() => openChat(p.phone)}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary transition-all duration-150 hover:bg-primary/10 active:scale-[0.98] disabled:opacity-50"
+                    >
+                      <MessagesSquare className="h-4 w-4" />
+                    </button>
+                  )}
                   {/* No dial button: Telegram's in-app WebView drops the tel:
                       scheme on both iOS and Android and exposes no call API, so
                       a call button can't work where this app is actually used.
                       Tapping the number copies it, which is the same outcome. */}
                   {p.hasWhatsapp ? (
-                    chatButtonTarget(activeGroupRole) === 'chat' ? (
-                      <button
-                        type="button"
-                        aria-label="WhatsApp"
-                        disabled={openingChat}
-                        onClick={() => openChat(p.phone)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98] disabled:opacity-50"
-                      >
-                        <MessageCircle className="h-4 w-4" />
-                      </button>
-                    ) : (
-                      <a
-                        href={`https://wa.me/${toIntlPhone(p.phone)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="WhatsApp"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98]"
-                      >
-                        <MessageCircle className="h-4 w-4" />
-                      </a>
-                    )
+                    <a
+                      href={`https://wa.me/${toIntlPhone(p.phone)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="WhatsApp"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-success transition-all duration-150 hover:bg-success/10 active:scale-[0.98]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </a>
                   ) : (
                     // For owners and managers the state button beside it already
                     // says so; a second crossed-out icon would only repeat it.
