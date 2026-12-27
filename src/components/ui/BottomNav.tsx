@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { type LucideIcon, Home, ClipboardList, Users, Settings, Truck, MessagesSquare } from 'lucide-react';
+import { type LucideIcon, Home, ClipboardList, Users, Settings, Truck, MessagesSquare, MessageCircleWarning } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGroup } from '@/hooks/useGroup';
 import { useApi } from '@/hooks/useApi';
@@ -43,7 +43,7 @@ export function BottomNav({ labels }: { labels: Record<TabKey, string> }) {
   const waiting = counted.groupId === activeGroupId ? counted.count : 0;
 
   // The count of chats waiting for an answer: read on mount and whenever the
-  // page changes (no timer); a failed read leaves the number as it was. Only owners and managers may read it, so a baker
+  // page changes (no timer); a failed read leaves the sign as it was. Only owners and managers may read it, so a baker
   // or driver never makes the request.
   useEffect(() => {
     if (!isStaff || !activeGroupId) return;
@@ -107,12 +107,9 @@ export function BottomNavBar({
                 {tab.label === 'chats' && waiting > 0 && (
                   <>
                     <span className="sr-only">{t('chats.waiting_count').replace('{count}', String(waiting))}</span>
-                    <span
-                      aria-hidden="true"
-                      dir="ltr"
-                      className="absolute -top-2 -end-2 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-primary px-[3px] text-[9px] font-semibold leading-none tabular-nums text-primary-foreground ring-2 ring-card"
-                    >
-                      {waiting > 99 ? '99+' : waiting}
+                    {/* The list's own "unanswered" sign (ChatListRow). A number here would read as an unread count. */}
+                    <span aria-hidden="true" className="absolute -right-2 -top-2 rounded-full bg-card text-warning ring-2 ring-card">
+                      <MessageCircleWarning className="h-4 w-4 stroke-[2.5]" />
                     </span>
                   </>
                 )}
