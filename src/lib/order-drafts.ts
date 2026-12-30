@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { and, eq, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { orderDrafts } from '@/db/schema';
 
@@ -28,12 +28,22 @@ export async function createDraft(v: {
   return row ?? null;
 }
 
-/** Never throws: a failed prune only leaves old rows for the next draft to remove. */
+/**
+ * Drops drafts past DRAFT_TTL_DAYS, except one of a customer's message that became
+ * an order: it is the only record of that, and a create-order button that could
+ * not be taken off the message can be tapped at any time. Never throws: a failed
+ * prune only leaves old rows for the next draft to remove.
+ */
 async function pruneDrafts(): Promise<void> {
   try {
     await db
       .delete(orderDrafts)
-      .where(lt(orderDrafts.createdAt, sql`now() - make_interval(days => ${DRAFT_TTL_DAYS})`));
+      .where(
+        and(
+          lt(orderDrafts.createdAt, sql`now() - make_interval(days => ${DRAFT_TTL_DAYS})`),
+          or(isNull(orderDrafts.chatMessageId), ne(orderDrafts.status, 'used'))
+        )
+      );
   } catch (e) {
     console.error('[order-draft] prune failed', e);
   }
@@ -42,7 +52,8 @@ async function pruneDrafts(): Promise<void> {
 /**
  * The one draft of a customer's WhatsApp message (`wa_chat_messages.id`),
  * created on the first tap; everyone who taps gets the same one, so the message
- * can become one order only. Pruned first, so an old message is read afresh.
+ * can become one order only. Pruned first, so an old message no order was made
+ * from is read afresh.
  */
 export async function chatMessageDraft(v: { groupId: number; createdBy: number; chatMessageId: number }): Promise<DraftRow> {
   await pruneDrafts();

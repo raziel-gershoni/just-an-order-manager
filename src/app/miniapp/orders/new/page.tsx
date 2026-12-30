@@ -28,6 +28,7 @@ import { NextChangeConflictSheet, sectionsLabel } from '@/components/orders/Next
 import type { SourceLine } from '@/lib/order-copy';
 import { buildPrefill, money, nextHold, type PrefillEnv, type PrefillHold, type PrefillPatch } from '@/lib/order-prefill';
 import type { OrderDraft } from '@/lib/order-draft-types';
+import { parseChatNumber } from '@/lib/wa-chat-types';
 
 interface Customer { id: number; name: string; city?: string | null; phones?: { id: number; phone: string; hasWhatsapp?: boolean }[] }
 interface BreadSize { id: number; name: string; weightGrams: number | null; price: string; tiers?: Record<number, number> }
@@ -474,6 +475,21 @@ function OrderFormContent() {
     if (!newCustomerName.trim() || creatingCustomer) return;
     setCreatingCustomer(true);
     try {
+      if (newCustomerPhone) {
+        // Everyone who got the customer's message can be on this form at once:
+        // whoever is second takes the customer the first one just added.
+        const wanted = parseChatNumber(newCustomerPhone);
+        const { customers: now } = await apiFetch<{ customers: Customer[] }>('/customers');
+        const saved = wanted ? now.find((c) => (c.phones ?? []).some((p) => parseChatNumber(p.phone) === wanted)) : undefined;
+        if (saved) {
+          setCustomers(now);
+          setCustomerId(saved.id);
+          setShowNewCustomer(false);
+          setNewCustomerName('');
+          setNewCustomerPhone(null);
+          return;
+        }
+      }
       const { customer } = await apiFetch<{ customer: Customer }>('/customers', {
         method: 'POST',
         body: JSON.stringify({ name: newCustomerName.trim(), ...(newCustomerPhone ? { phone: newCustomerPhone } : {}) }),
