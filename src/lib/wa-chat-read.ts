@@ -122,7 +122,7 @@ export async function listChats(groupId: number): Promise<ChatListItem[]> {
         profileName: waChats.profileName,
         lastMessageAt: waChats.lastMessageAt,
         waitingSince: waChats.waitingSince,
-        last: sql<ChatContent | null>`(select m.content from ${waChatMessages} m where m.chat_id = wa_chats.id order by m.id desc limit 1)`,
+        last: sql<{ content: ChatContent; status: ChatListItem['lastStatus']; errorCode: number | null } | null>`(select jsonb_build_object('content', m.content, 'status', m.status, 'errorCode', m.error_code) from ${waChatMessages} m where m.chat_id = wa_chats.id order by m.id desc limit 1)`,
       })
       .from(waChats)
       .where(and(eq(waChats.groupId, groupId), sql`exists (select 1 from ${waChatMessages} m where m.chat_id = wa_chats.id)`))
@@ -135,7 +135,9 @@ export async function listChats(groupId: number): Promise<ChatListItem[]> {
       id: r.id,
       ...displayOf(r, (key && byNumber.get(key)) || []),
       phone: r.phone ? r.phone.replace(/\D/g, '') : null,
-      preview: r.last ? capPreview(previewText(r.last)) : '',
+      preview: r.last ? capPreview(previewText(r.last.content)) : '',
+      lastStatus: r.last?.status ?? null,
+      lastErrorCode: r.last?.errorCode ?? null,
       lastMessageAt: r.lastMessageAt ? r.lastMessageAt.toISOString() : null,
       waiting: r.waitingSince !== null,
     };

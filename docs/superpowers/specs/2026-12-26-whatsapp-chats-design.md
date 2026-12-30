@@ -108,12 +108,12 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 ```
 
 - **Order:** one row per chat, newest message first, with a tie-break on the chat id.
-- **What a row shows:** the name, then the last message's first line and its time (hh:mm today; "אתמול"; otherwise the day and date).
+- **What a row shows:** the name, then the last message's first line and its time (hh:mm today; "אתמול"; otherwise the day and date). When the bakery sent that message, its WhatsApp tick comes before the text, the same icons as in the chat: sending, sent, delivered, read, or red when it did not arrive (the owner, 2026-12-30). A customer's message and a note have none.
 - **Names:**
   - a saved customer's name, with the number's label beside it when it has one (added 2026-12-27);
   - otherwise the name WhatsApp gives, marked as not saved (gender-neutral wording, builder picks it);
   - otherwise the number, shown as `050-1234567` (`localPhoneDisplay`) when it is Israeli.
-- **Waiting mark:** a sign (an amber bubble with an exclamation mark) at the start of a chat waiting for an answer, like a missed call in a call log (see Picking a chat up). It is the only difference between the rows: the first version's dot and bold name read as "unread", and opening a chat doesn't answer it (the owner, 2026-12-27). The list has no read/unread state.
+- **Waiting mark:** a sign (an amber bubble with an exclamation mark) at the start of a chat waiting for an answer, like a missed call in a call log (see Picking a chat up). It is the only mark for it: the first version's dot and bold name read as "unread", and opening a chat doesn't answer it (the owner, 2026-12-27). The list has no read/unread state.
 - **Search:** one box filters by name or number.
 - **The tab's sign:** while any chat is waiting, the tab carries the list's own sign, without a number: a number on a tab reads as an unread count (the owner, 2026-12-27; it first showed one). Only a screen reader is told how many. The count behind it is fetched when the app opens and when the user moves between screens, with no timer.
 - **Refresh:** while the list is on screen it refreshes about every 30 seconds.

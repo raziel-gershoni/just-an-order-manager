@@ -3,14 +3,16 @@ import { MessageCircleWarning } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/hooks/useLang';
 import { chatTimeLabel, NUMBER_LIKE } from '@/lib/wa-chat-list';
-import type { ChatListItem } from '@/lib/wa-chat-types';
+import { failureKind, failureLine, type ChatListItem } from '@/lib/wa-chat-types';
+import { MessageTicks } from './MessageTicks';
 
 /**
  * One conversation in the list. A sign at the start marks an unanswered one, as
- * a call log marks a missed call. It is the only difference: a dot or a bold name
+ * a call log marks a missed call, and nothing else does: a dot or a bold name
  * would read as "unread", and reading a chat doesn't answer it. Beside the name
- * sits the number's label, when it has one, under it the last message, and the
- * time of it ends the row. Same dashed rule between rows as the app's other lists.
+ * sits the number's label, when it has one, under it the last message, after its
+ * WhatsApp ticks when the bakery sent it, and the time of it ends the row. Same
+ * dashed rule between rows as the app's other lists.
  */
 export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; now: Date; first?: boolean; number?: string | null }) {
   const t = useT();
@@ -21,6 +23,7 @@ export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; 
   const note = chat.hidden
     ? chat.display === t('chats.hidden_number') ? null : t('chats.hidden_number')
     : chat.saved ? null : t('chats.unsaved');
+  const failure = failureKind(chat.lastStatus, chat.lastErrorCode);
   return (
     <Link
       href={`/miniapp/chats/${chat.id}`}
@@ -46,7 +49,10 @@ export function ChatListRow({ chat, now, first, number }: { chat: ChatListItem; 
           </div>
         )}
         {chat.preview && (
-          <div className="mt-0.5 truncate text-sm text-muted-foreground">{chat.preview}</div>
+          <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
+            <MessageTicks status={chat.lastStatus} failure={failure && failureLine(failure, chat.lastErrorCode)} />
+            <span className="min-w-0 truncate">{chat.preview}</span>
+          </div>
         )}
       </div>
       {time && (

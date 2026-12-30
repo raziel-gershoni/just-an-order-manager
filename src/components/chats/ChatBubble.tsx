@@ -1,30 +1,15 @@
 import type { ReactNode } from 'react';
-import { Check, CheckCheck, CircleAlert, Clock, MapPin } from 'lucide-react';
+import { CircleAlert, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 import { openExternal } from '@/lib/phone-links';
 import type { ChatContent, ChatMessageView } from '@/lib/wa-chat-types';
-import { clockTime, failureParts, isNumericParam, locationUrl, missedDeviceText, signature, templateLabel, tickLabel } from '@/lib/wa-chat-view';
+import { clockTime, failureParts, isNumericParam, locationUrl, missedDeviceText, signature, templateLabel } from '@/lib/wa-chat-view';
+import { MessageTicks } from './MessageTicks';
 
 type MediaContent = Extract<ChatContent, { kind: 'media' }>;
 
 const TEXT = 'whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-relaxed';
-
-function Ticks({ m }: { m: ChatMessageView }) {
-  const s = m.status;
-  if (s === null) return null;
-  const cls = 'h-3.5 w-3.5 shrink-0';
-  // A failed message's line under the bubble says the same in words, so a screen reader reads it once, there.
-  if (s === 'failed' || s === 'refused') {
-    return <span aria-hidden="true" className="inline-flex"><CircleAlert className={cn(cls, 'text-destructive')} /></span>;
-  }
-  const icon =
-    s === 'sending' ? <Clock className={cls} />
-      : s === 'sent' ? <Check className={cls} />
-      : s === 'delivered' ? <CheckCheck className={cls} />
-      : <CheckCheck className={cn(cls, 'text-primary')} />;
-  return <span role="img" aria-label={tickLabel(s)} className="inline-flex">{icon}</span>;
-}
 
 function Body({ m, renderMedia }: { m: ChatMessageView; renderMedia: (m: ChatMessageView, c: MediaContent) => ReactNode }) {
   const c = m.content;
@@ -156,7 +141,8 @@ export function ChatBubble({
         <div className="mt-1 flex items-center gap-1.5 text-[11px] leading-none text-muted-foreground">
           {sig && <span dir="auto" className="min-w-0 truncate">{sig}</span>}
           <span dir="ltr" className="tabular-nums">{clockTime(m.createdAt)}</span>
-          {mine && <Ticks m={m} />}
+          {/* A failed one is said in words by the line under the bubble, so its icon stays silent here. */}
+          {mine && <MessageTicks status={m.status} />}
         </div>
       </div>
       {failure && (

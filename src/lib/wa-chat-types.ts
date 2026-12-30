@@ -71,6 +71,9 @@ export interface ChatListItem {
   /** The number as bare digits (972…), for the list's search by digits; null when Meta hides it. */
   phone: string | null;
   preview: string;
+  /** How far the message in `preview` got; null when the customer sent it, and for a note. */
+  lastStatus: ChatStatus | null;
+  lastErrorCode: number | null;
   lastMessageAt: string | null;
   waiting: boolean;
 }
