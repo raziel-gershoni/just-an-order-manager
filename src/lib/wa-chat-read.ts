@@ -192,6 +192,7 @@ export async function pollChat(
       waitingSince: waChats.waitingSince,
       now: dbNow,
       latestIn: sql<number | null>`(select max(m.id) from ${waChatMessages} m where m.chat_id = ${chatId} and m.direction = 'in')`,
+      customerWrote: sql<boolean>`exists (select 1 from ${waChatMessages} m where m.chat_id = ${chatId} and m.direction = 'in' and m.content->>'kind' <> 'reaction')`,
     })
     .from(waChats)
     .where(and(eq(waChats.id, chatId), eq(waChats.groupId, groupId)));
@@ -273,6 +274,7 @@ export async function pollChat(
     customers: customerRows,
     windowClosesAt: chat.lastInboundAt ? new Date(chat.lastInboundAt.getTime() + WINDOW_MS).toISOString() : null,
     waiting: chat.waitingSince !== null,
+    customerWrote: chat.customerWrote,
   };
   return {
     serverTime: chat.now,

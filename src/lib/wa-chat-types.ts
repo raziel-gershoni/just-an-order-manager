@@ -28,7 +28,8 @@ export type ChatContent =
   | { kind: 'reaction'; emoji: string }
   | { kind: 'other'; type: string }
   | { kind: 'template'; template: string; params: string[] }
-  | { kind: 'no_answer_needed' };
+  | { kind: 'no_answer_needed' }
+  | { kind: 'answer_needed' };
 
 /** Where an outgoing message came from: the app sends it automatically, or staff write it in the app or in Telegram. */
 export type ChatSource = 'auto' | 'app' | 'telegram';
@@ -41,9 +42,11 @@ export interface ChatContext {
   /**
    * Whether this send answers the customer's waiting message(s): a staff answer
    * or a single invitation does, an automatic message or a bulk invitation
-   * (which reaches many customers who were not asked anything) does not.
+   * (which reaches many customers who were not asked anything) does not. With a
+   * message (`wa_chat_messages.id`), the send answers that message's chat up to
+   * exactly it, and no other chat: the confirmation of an order made from it.
    */
-  answers: boolean;
+  answers: boolean | { throughMessageId: number };
 }
 
 /** One customer record the chat's number belongs to. */
@@ -98,6 +101,8 @@ export interface ChatHeader {
   /** When free text stops being allowed (24 hours after the customer's last message); null before they ever wrote. */
   windowClosesAt: string | null;
   waiting: boolean;
+  /** The customer wrote something (more than a reaction), so the chat can be marked as needing an answer. */
+  customerWrote: boolean;
 }
 
 export interface ChatPoll {
@@ -154,6 +159,8 @@ export function previewText(content: ChatContent): string {
       return content.emoji ? `${t('chats.preview_reaction')} ${content.emoji}` : t('chats.preview_reaction');
     case 'no_answer_needed':
       return t('chats.preview_no_answer');
+    case 'answer_needed':
+      return t('chats.needs_answer');
     default:
       return t('chats.preview_other');
   }

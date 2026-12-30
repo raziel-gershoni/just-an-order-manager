@@ -325,7 +325,7 @@ export function inviteErrorText(err: unknown): string {
   return o === 'expired' ? t('chats.err_expired') : o === 'not_done' ? t('chats.invite_failed') : t('chats.invite_unknown');
 }
 
-export function noAnswerErrorText(err: unknown): string {
+export function markErrorText(err: unknown): string {
   const o = actionOutcome(err);
   return o === 'expired' ? t('chats.err_expired') : o === 'not_done' ? t('chats.no_answer_failed') : t('chats.no_answer_unknown');
 }

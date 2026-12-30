@@ -13,6 +13,7 @@ import { getNotifiablePhones } from '@/lib/customer-phones';
 import { priceOrderForWrite, orderTotalFromGoods } from '@/lib/order-pricing';
 import { resolveAndPriceOrderLines } from '@/lib/order-lines';
 import { claimDraft, releaseDraft, attachDraftOrder } from '@/lib/order-drafts';
+import { removeOrderButtonAfterResponse } from '@/lib/wa-order-button';
 import { checkOrderSchedule, scheduleError } from '@/lib/order-schedule';
 import { mixingAnswersToday, restDays } from '@/lib/rest-days';
 
@@ -203,7 +204,8 @@ export const POST = withGroup(async (request, auth, groupId) => {
   // A draft read from a message becomes one order only: the claim is a single
   // conditional update, so a second save (a re-opened link, a double tap) gets
   // a 409 instead of a second order and a second WhatsApp to the customer.
-  if (draftId && !(await claimDraft(draftId, groupId))) return errorResponse('Draft already used', 409);
+  const claimed = draftId ? await claimDraft(draftId, groupId) : null;
+  if (draftId && !claimed) return errorResponse('Draft already used', 409);
 
   // Create order
   let order;
@@ -238,6 +240,7 @@ export const POST = withGroup(async (request, auth, groupId) => {
     await attachDraftOrder(draftId, order.id).catch((e) =>
       console.error('[order-draft] attach failed', { draftId, orderId: order.id, error: String(e) })
     );
+    if (claimed?.chatMessageId) await removeOrderButtonAfterResponse(claimed.chatMessageId);
   }
 
   // Insert the items now that we have the order id (lines stay in input order).
@@ -305,7 +308,13 @@ export const POST = withGroup(async (request, auth, groupId) => {
         // The total from the price just frozen onto the order, by the same rule as a read.
         const total = totalText(orderTotalFromGoods(order, pricing.goods));
         const send = totalMessageSend({ kind: 'received', items: itemsSummary, total }, await paymentPhoneOf(groupId));
-        await notifyCustomerWhatsApp(groupId, phones, send.template, send.params);
+        await notifyCustomerWhatsApp(
+          groupId,
+          phones,
+          send.template,
+          send.params,
+          claimed?.chatMessageId ? { throughMessageId: claimed.chatMessageId } : false
+        );
       }
     } catch (err) {
       console.error(`[orders] order ${order.id} saved, but its WhatsApp message to the customer failed:`, err);

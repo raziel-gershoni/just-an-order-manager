@@ -16,6 +16,8 @@ export type ForwardCopy = {
   waPhone: string | null;
   customerId: number | null;
   senderLine: string;
+  /** This copy carries the create-order button (src/lib/wa-order-button.ts). */
+  orderButton?: boolean;
 };
 
 /** How long a forwarded message can still be answered from Telegram. */

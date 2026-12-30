@@ -16,6 +16,7 @@ import {
   index,
   uniqueIndex,
   primaryKey,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import type { StoredShabbatTimes } from '../lib/shabbat-view';
 import type { OrderButtonAction } from '../lib/order-buttons';
@@ -561,8 +562,8 @@ export const orderItemAdditions = pgTable(
   ]
 );
 
-// A dictated or typed order the bot read, waiting to be opened in the new-order
-// form. Never an order by itself: the owner checks it and saves it as one.
+// An order read from a message (dictated or typed to the bot, or a customer's
+// own WhatsApp message), waiting to be opened in the new-order form. Never an order by itself: the owner checks it and saves it as one.
 export const orderDrafts = pgTable(
   'order_drafts',
   {
@@ -570,8 +571,11 @@ export const orderDrafts = pgTable(
     groupId: integer('group_id').notNull().references(() => groups.id),
     createdBy: integer('created_by').notNull().references(() => users.id),
     source: varchar('source', { length: 10 }).notNull(),
-    tgChatId: bigint('tg_chat_id', { mode: 'number' }).notNull(),
-    tgMessageId: integer('tg_message_id').notNull(),
+    // Where the message is: what staff sent the bot (tg_*), or a customer's
+    // WhatsApp message (chat_message_id, src/lib/order-from-chat.ts).
+    tgChatId: bigint('tg_chat_id', { mode: 'number' }),
+    tgMessageId: integer('tg_message_id'),
+    chatMessageId: integer('chat_message_id').references((): AnyPgColumn => waChatMessages.id, { onDelete: 'cascade' }),
     replyMessageId: integer('reply_message_id'),
     status: varchar('status', { length: 10 }).notNull().default('pending'),
     transcript: text('transcript'),
@@ -582,6 +586,7 @@ export const orderDrafts = pgTable(
   },
   (table) => [
     uniqueIndex('order_drafts_tg_message_uniq').on(table.tgChatId, table.tgMessageId),
+    uniqueIndex('order_drafts_chat_message_uniq').on(table.chatMessageId),
     index('order_drafts_created_at_idx').on(table.createdAt),
   ]
 );
@@ -612,6 +617,8 @@ export const waForwardCopies = pgTable(
     waPhone: varchar('wa_phone', { length: 32 }),
     customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     senderLine: text('sender_line').notNull(),
+    // This copy carries the create-order button, until an order is made from the message.
+    orderButton: boolean('order_button').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -696,7 +703,8 @@ export const waChatMessages = pgTable(
     // customer, but not every device they use. Not a failure (see applyStatus).
     missedDevice: boolean('missed_device').notNull().default(false),
     // The id of the customer's latest message this row answers: set on staff
-    // sends and no-answer notes, null on automatic messages, bulk invitations and inbound rows.
+    // sends, notes and the confirmation of an order made from a message; null on
+    // other automatic messages, bulk invitations and inbound rows.
     answersThroughId: integer('answers_through_id'),
     markedReadAt: timestamp('marked_read_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

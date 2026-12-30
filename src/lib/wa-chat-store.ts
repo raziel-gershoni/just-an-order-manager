@@ -112,12 +112,20 @@ const answersThroughSql = (chatId: number, userId: number | null) => sql`(
 /** The chat's latest customer message, for an answer that was not written looking at the chat (Telegram, a customer's screen). */
 const latestInSql = (chatId: number) => sql`(select max(m.id) from wa_chat_messages m where m.chat_id = ${chatId}::int and m.direction = 'in')`;
 
+/** The message's id when it is in this chat, else null: a customer's other number is another chat, with nothing answered in it. */
+const messageInChatSql = (chatId: number, messageId: number) => sql`(select m.id from wa_chat_messages m where m.id = ${messageId}::int and m.chat_id = ${chatId}::int)`;
+
 /**
  * The one rule for "waiting": the time of the earliest customer message (not a
  * reaction) that no staff answer covers. A row covers the messages up to its
  * answers_through_id when it is a staff send or a no-answer note whose delivery
  * has not failed or been refused. `through` adds a row not yet visible to the
  * statement (the note a no-answer inserts in the same statement).
+ *
+ * An "answer needed" note starts the count over: only it and the rows after it
+ * cover anything, and its own answers_through_id stops just before the message
+ * it asks to answer (markAnswerNeeded). So a tick that arrives later for an
+ * earlier answer can't end the wait it started.
  */
 const waitingSinceSql = (chatIdCol: ReturnType<typeof sql>, through: ReturnType<typeof sql> = sql`0`) => sql`(
   select min(m.created_at) from wa_chat_messages m
@@ -126,6 +134,8 @@ const waitingSinceSql = (chatIdCol: ReturnType<typeof sql>, through: ReturnType<
       coalesce(${through}, 0),
       coalesce((select max(a.answers_through_id) from wa_chat_messages a
                 where a.chat_id = ${chatIdCol} and a.answers_through_id is not null
+                  and a.id >= coalesce((select max(n.id) from wa_chat_messages n
+                                        where n.chat_id = ${chatIdCol} and n.direction = 'note' and n.content->>'kind' = 'answer_needed'), 0)
                   and coalesce(a.status, '') not in ('failed', 'refused')), 0)))`;
 
 /** Recompute the chat's waiting mark from its messages. Throws on a database error (callers decide). */
@@ -147,11 +157,13 @@ export async function recordOutbound(input: {
     const status: ChatStatus = result.ok ? 'sending' : result.code === null ? 'failed' : 'refused';
     // Which customer messages this row answers (see the answers_through_id column).
     const answersThrough =
-      !chat.answers || chat.source === 'auto'
-        ? null
-        : chat.source === 'app'
-          ? answersThroughSql(chatId, chat.sentBy)
-          : latestInSql(chatId);
+      typeof chat.answers === 'object'
+        ? messageInChatSql(chatId, chat.answers.throughMessageId)
+        : !chat.answers || chat.source === 'auto'
+          ? null
+          : chat.source === 'app'
+            ? answersThroughSql(chatId, chat.sentBy)
+            : latestInSql(chatId);
     await db.insert(waChatMessages).values({
       chatId,
       direction: 'out',
@@ -196,8 +208,13 @@ function toChatContent(item: InboundItem['content'], file: ForwardedFile | Pendi
  * Store a customer's message. Throws on a database error so Meta's retry brings it back. A repeat delivery changes nothing.
  * `file` is the fetched file's outcome, or 'pending' when the message is stored before its file is fetched (so it keeps
  * its place in the conversation); the outcome is then recorded by setInboundFileOutcome.
+ * Answers with the chat and the stored message's id, the same ones on a repeat delivery.
  */
-export async function storeInbound(groupId: number, item: InboundItem, file: ForwardedFile | PendingFile | null): Promise<{ chatId: number }> {
+export async function storeInbound(
+  groupId: number,
+  item: InboundItem,
+  file: ForwardedFile | PendingFile | null
+): Promise<{ chatId: number; messageId: number }> {
   const name = item.sender.name ? cleanText(item.sender.name) : null;
   const chatId = await chatIdFor(groupId, { phone: item.sender.phone, bsuid: item.sender.bsuid });
   const content = cleanContent(toChatContent(item.content, file));
@@ -217,7 +234,12 @@ export async function storeInbound(groupId: number, item: InboundItem, file: For
     )
     update ${waChats} set last_message_at = now(), last_inbound_at = now(), profile_name = coalesce(${name}::text, profile_name)${waiting}
     where id = ${chatId} and exists (select 1 from inserted)`);
-  return { chatId };
+  const [stored] = await db
+    .select({ id: waChatMessages.id })
+    .from(waChatMessages)
+    .where(and(eq(waChatMessages.chatId, chatId), eq(waChatMessages.waMessageId, item.messageId)));
+  if (!stored) throw new Error(`wa message not found after insert, chat ${chatId}`);
+  return { chatId, messageId: stored.id };
 }
 
 /** A stored media message whose file could not be had: the row says so and its updated_at moves, so an open chat picks it up. Never throws. */
@@ -369,4 +391,27 @@ export async function markNoAnswerNeeded(chatId: number, userId: number): Promis
     )
     update ${waChats} set waiting_since = ${waitingSinceSql(sql`wa_chats.id`, sql`(select thr from target)`)}
     where id in (select id from target where thr is not null)`);
+}
+
+/**
+ * The opposite: staff decided an answered chat needs an answer after all (it was
+ * closed too early, or a promise is still open). It waits again from the last
+ * thing the customer wrote, until an answer or "no answer needed" as usual.
+ * Nothing happens when the chat already waits, so a double tap adds one note, or
+ * when the customer never wrote more than a reaction. One statement, as above.
+ */
+export async function markAnswerNeeded(chatId: number, userId: number): Promise<void> {
+  const content: ChatContent = { kind: 'answer_needed' };
+  await db.execute(sql`
+    with target as (
+      select m.id as last_in, m.created_at from wa_chat_messages m
+      where m.chat_id = ${chatId} and m.direction = 'in' and m.content->>'kind' <> 'reaction'
+        and exists (select 1 from wa_chats c where c.id = ${chatId} and c.waiting_since is null)
+      order by m.id desc limit 1
+    ), note as (
+      insert into ${waChatMessages} (chat_id, direction, source, sent_by, content, answers_through_id)
+      select ${chatId}::int, 'note', 'app', ${userId}::int, ${JSON.stringify(content)}::jsonb, last_in - 1 from target
+    )
+    update ${waChats} set waiting_since = (select created_at from target)
+    where id = ${chatId} and exists (select 1 from target)`);
 }

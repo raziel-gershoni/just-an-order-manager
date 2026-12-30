@@ -24,7 +24,7 @@ This is the production order system for a real Israeli bakery. Staff take, price
 - **Order lifecycle workflow** — pending → confirmed → baking → ready → delivered, with cancellation, driven by one shared state machine for both web and bot.
 - **Recurring orders** — standing orders auto-generate their next occurrence when the current one is delivered.
 - **Order again** — any past order (or a customer's last one) opens the order form pre-filled with the same basket, priced from today's catalog.
-- **Order from a message** — send the bot a voice message or a text, get a filled-in order form to check and save (Gemini 3.8 Flash).
+- **Order from a message** — send the bot a voice message or a text, or tap "צור הזמנה" under a customer's WhatsApp message on Telegram, and get a filled-in order form to check and save (Gemini 3.8 Flash).
 - **Payments & customer balances** — record payments (also ahead of delivery, against the order), auto-charge on delivery, and track running per-customer balances with a debt threshold.
 - **Kitchen screen** — a spare phone in the kitchen shows the print sheet of every coming day (mixing weights, baking count, each bag) and updates itself after any change; view-only. Connect it from Settings → מסך מטבח (a one-time QR code), then Chrome → Add to Home screen. With מצב שבת on (same card), from candle lighting to the end of each Shabbat and Yom Tov it shows the candles, a greeting and the day's times instead; the times come from famcal (`FAMCAL_API_KEY`).
 - **Deliveries with a driver role** — delivery addresses, per-city routing, and a dedicated driver view.

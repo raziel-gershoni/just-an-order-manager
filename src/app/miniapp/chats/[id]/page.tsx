@@ -23,7 +23,7 @@ import { friendlyError } from '@/lib/utils';
 import type { ChatHeader, ChatMessageView, ChatPoll } from '@/lib/wa-chat-types';
 import {
   actionOutcome, composerMode, hasMoreOlder, highestId, inviteErrorText, inviteResultText, mergeMessages, mergePolled, nearBottom,
-  noAnswerErrorText, optimisticDroppable, pendingEchoed, pollFailure, presenceLine, sendErrorText, sendFailureText, typingNow,
+  markErrorText, optimisticDroppable, pendingEchoed, pollFailure, presenceLine, sendErrorText, sendFailureText, typingNow,
   validChatId, windowLine, type SendAnswer,
 } from '@/lib/wa-chat-view';
 
@@ -97,7 +97,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [invite, setInvite] = useState<Occasion | null>(null);
   const [inviteResult, setInviteResult] = useState<string | null>(null);
-  const [noAnswerBusy, setNoAnswerBusy] = useState(false);
+  const [markBusy, setMarkBusy] = useState(false);
   const [showSave, setShowSave] = useState(false);
 
   // What the poll needs without re-creating it.
@@ -287,17 +287,18 @@ function ChatScreen({ chatId }: { chatId: number }) {
     }
   }
 
-  async function noAnswer() {
-    setNoAnswerBusy(true);
+  /** Set the waiting mark by hand: no answer needed, or an answer needed after all. */
+  async function mark(as: 'no-answer' | 'answer-needed') {
+    setMarkBusy(true);
     try {
-      await apiFetch(`/chats/${chatId}/no-answer`, { method: 'POST' });
+      await apiFetch(`/chats/${chatId}/${as}`, { method: 'POST' });
       refreshNow();
     } catch (err) {
-      console.error('[wa-chats] no-answer failed:', err);
+      console.error(`[wa-chats] ${as} failed:`, err);
       if (actionOutcome(err) === 'expired') setExpired(true);
-      toast.error(noAnswerErrorText(err));
+      toast.error(markErrorText(err));
     } finally {
-      setNoAnswerBusy(false);
+      setMarkBusy(false);
     }
   }
 
@@ -355,7 +356,7 @@ function ChatScreen({ chatId }: { chatId: number }) {
           renderMedia={(m, c) => <ChatMedia key={m.id} chatId={chatId} message={m} content={c} now={now} />}
         />
       </div>
-      <ChatBottom barRef={bar} mode={mode ?? 'hidden'} waiting={chat.waiting} onNoAnswer={noAnswer} noAnswerBusy={noAnswerBusy} locked={expired}>
+      <ChatBottom barRef={bar} mode={mode ?? 'hidden'} waiting={chat.waiting} customerWrote={chat.customerWrote} onNoAnswer={() => mark('no-answer')} onNeedsAnswer={() => mark('answer-needed')} markBusy={markBusy} locked={expired}>
         {mode === 'text' ? (
           <ChatComposer text={text} onText={setText} onSend={send} sending={sending} until={windowLine(chat.windowClosesAt, now)} error={sendError} locked={expired ? t('chats.login_expired') : null} />
         ) : (

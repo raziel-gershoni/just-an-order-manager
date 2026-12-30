@@ -173,8 +173,9 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 - **Waiting for an answer:**
   - **Starts** when the customer sends anything except a reaction.
   - **Ends** when anyone from the bakery answers it: text from the app or from Telegram, or an invitation sent to that one customer.
-  - **Doesn't end** on an automatic message, or on a bulk invitation to many customers from the customer list: those answer nobody.
+  - **Doesn't end** on an automatic message, or on a bulk invitation to many customers from the customer list: those answer nobody. The one exception (2026-12-30) is the confirmation of an order staff made from the customer's own message, which answers up to that message (`2026-12-30-order-from-customer-message-design.md`).
   - **"אין צורך במענה"** (no answer needed) ends it by hand, for a "thank you". It is recorded with who pressed it, and shown in the chat as a small line.
+  - **"נדרש מענה"** (an answer is needed; the owner, 2026-12-30) is its opposite, in the same place while the chat isn't waiting: the chat waits again from the customer's last message, until a new answer or "אין צורך במענה". It is recorded and shown the same way. Not offered when the customer never wrote more than a reaction.
   - **One derived rule** (not a flag that sends set and clear): the chat waits from the earliest customer message (not a reaction) that no live staff answer covers. Each staff send and each no-answer note records `answers_through_id`, the customer's latest message it answers: what that person had seen of the chat (their own view's "seen through"), or the chat's latest customer message when they never opened it (a Telegram reply, an invitation from a customer's screen). So a message that lands while someone is writing, or that the person pressing "no answer needed" has not seen, keeps the chat waiting. An answer that Meta accepts and then fails (a later `failed` status) stops covering, and the chat waits again from the original time; a failed automatic message changes nothing.
 - **Signatures:** every answer is signed, so the next person sees who took it.
 

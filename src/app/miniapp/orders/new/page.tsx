@@ -14,7 +14,7 @@ import { DatePicker } from '@/components/ui/DatePicker';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { cn, friendlyError } from '@/lib/utils';
-import { Search, UserPlus, Minus, Plus, Trash2, Calendar, Zap, CalendarDays, Repeat, Check, Truck, CalendarClock, CopyPlus, AlertTriangle, MessageSquareText } from 'lucide-react';
+import { Search, UserPlus, Minus, Plus, Trash2, Calendar, Zap, CalendarDays, Repeat, Check, Truck, CalendarClock, CopyPlus, AlertTriangle, MessageSquareText, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { getInitial, customerNameMatches } from '@/lib/name-utils';
 import { classifyCity, resolveDeliveryFee, type DeliverySettings } from '@/lib/delivery';
@@ -37,9 +37,13 @@ interface LineItem { breadTypeId: number; breadSizeId: number | null; breadAddit
 
 type DeliveryType = 'shabbat' | 'asap' | 'specific_date' | 'weekly';
 
-/** GET /order-drafts/<code>: an order read from a message, or the order it already became. */
+/**
+ * An order read from a message, or the order it already became: GET
+ * /order-drafts/<code> for one staff sent the bot, POST /order-drafts/from-chat
+ * for a customer's own (which reads it, and answers its code too).
+ */
 type DraftResponse =
-  | { status: 'ready'; groupId: number; transcript: string; draft: OrderDraft }
+  | { status: 'ready'; groupId: number; code?: string; transcript: string; draft: OrderDraft; senderPhone?: string | null }
   | { status: 'used'; groupId: number; orderId: number | null };
 
 /** Today's date in the device's local time, as yyyy-MM-dd. */
@@ -133,6 +137,8 @@ function OrderFormContent() {
   // An order read from a bot message. "Order again" wins when both are given.
   const draftParam = isEdit ? null : searchParams.get('draft');
   const draftCode = copyFromId ? null : draftParam;
+  // A customer's WhatsApp message to make an order from ("צור הזמנה" under it on Telegram).
+  const waMessageId = isEdit || copyFromId || draftCode ? null : searchParams.get('wa');
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [breadTypes, setBreadTypes] = useState<BreadType[]>([]);
@@ -158,7 +164,9 @@ function OrderFormContent() {
   // What a message said about the order (or a copy kept) of the delivery choice
   // holds until the customer is changed; see nextHold.
   const holdRef = useRef<PrefillHold | null>(null);
-  const [draftBanner, setDraftBanner] = useState<{ transcript: string; warnings: string[] } | null>(null);
+  const [draftBanner, setDraftBanner] = useState<{ transcript: string; warnings: string[]; filled: boolean } | null>(null);
+  // The draft this form was filled from: saved with the order, so a message becomes one order only.
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [draftUsed, setDraftUsed] = useState<{ orderId: number | null } | null>(null);
   const [quickPicks, setQuickPicks] = useState<number[]>([]);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('shabbat');
@@ -178,6 +186,7 @@ function OrderFormContent() {
   const [customerSearch, setCustomerSearch] = useState('');
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCustomerPhone, setNewCustomerPhone] = useState<string | null>(null);
   const [addSizeForIdx, setAddSizeForIdx] = useState<number | null>(null);
   const [newSizeName, setNewSizeName] = useState('');
   const [newSizeWeight, setNewSizeWeight] = useState('');
@@ -199,6 +208,7 @@ function OrderFormContent() {
     if (p.isRecurring !== undefined) setIsRecurring(p.isRecurring);
     if (p.customerSearch !== undefined) setCustomerSearch(p.customerSearch);
     if (p.newCustomerName !== undefined) setNewCustomerName(p.newCustomerName);
+    if (p.newCustomerPhone !== undefined) setNewCustomerPhone(p.newCustomerPhone);
     if (p.showNewCustomer !== undefined) setShowNewCustomer(p.showNewCustomer);
     if (p.quickPicks !== undefined) setQuickPicks(p.quickPicks);
     setItems(p.items);
@@ -206,7 +216,7 @@ function OrderFormContent() {
       const b = p.banner;
       setCopiedFrom({ id: b.id, date: b.date, customerId: b.customerId, dropped: b.dropped, none: b.none, droppedTotal: b.droppedTotal });
     } else {
-      setDraftBanner({ transcript: p.banner.transcript, warnings: p.banner.warnings });
+      setDraftBanner({ transcript: p.banner.transcript, warnings: p.banner.warnings, filled: p.banner.filled });
     }
   }
 
@@ -246,8 +256,21 @@ function OrderFormContent() {
           return null;
         })
       );
+    } else if (waMessageId) {
+      loads.push(
+        apiFetch<DraftResponse>('/order-drafts/from-chat', {
+          method: 'POST',
+          body: JSON.stringify({ messageId: Number(waMessageId) }),
+        }).catch((e) => {
+          console.error(`[order-draft] failed to open customer message ${waMessageId}`, e);
+          toast.error(t('orders.message_open_failed'));
+          return null;
+        })
+      );
     }
 
+    // Set when the screen is replaced by another: the form is never shown for a moment.
+    let leaving = false;
     Promise.all(loads)
       .then((loaded) => {
         const [c, b, g, o] = loaded as [
@@ -358,7 +381,7 @@ function OrderFormContent() {
             deliveryEnabled: Boolean(g?.group?.deliveryEnabled),
             today: localTodayIso(),
           };
-          const draftRes = draftCode && o && 'status' in o ? o : null;
+          const draftRes = (draftCode || waMessageId) && o && 'status' in o ? o : null;
           let filled = false;
           if (src) {
             applyPrefill(buildPrefill({ kind: 'copy', order: src }, env));
@@ -367,14 +390,27 @@ function OrderFormContent() {
             // Never open another bakery's order in this one.
             console.error(`[order-draft] draft ${draftCode} belongs to another bakery`);
             toast.error(t('orders.draft_other_bakery'));
+          } else if (draftRes?.status === 'used' && waMessageId && draftRes.orderId != null) {
+            // Someone already made the order from this message: show it.
+            leaving = true;
+            toast.success(t('orders.draft_used').replace('{id}', String(draftRes.orderId)));
+            router.replace(`/miniapp/orders/${draftRes.orderId}`);
+            return;
           } else if (draftRes?.status === 'used') {
             setDraftUsed({ orderId: draftRes.orderId });
           } else if (draftRes?.status === 'ready') {
+            const code = draftRes.code ?? draftCode!;
             try {
-              applyPrefill(buildPrefill({ kind: 'draft', code: draftCode!, transcript: draftRes.transcript, draft: draftRes.draft }, env));
+              applyPrefill(
+                buildPrefill(
+                  { kind: 'draft', code, transcript: draftRes.transcript, draft: draftRes.draft, senderPhone: draftRes.senderPhone },
+                  env
+                )
+              );
+              setDraftId(code);
               filled = true;
             } catch (e) {
-              console.error(`[order-draft] prefill failed ${draftCode}`, e);
+              console.error(`[order-draft] prefill failed ${code}`, e);
               toast.error(t('orders.draft_missing'));
             }
           }
@@ -389,7 +425,9 @@ function OrderFormContent() {
         console.error('New order: failed to load the form', e);
         toast.error(t('orders.load_failed'));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!leaving) setLoading(false);
+      });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -438,12 +476,14 @@ function OrderFormContent() {
     try {
       const { customer } = await apiFetch<{ customer: Customer }>('/customers', {
         method: 'POST',
-        body: JSON.stringify({ name: newCustomerName.trim() }),
+        body: JSON.stringify({ name: newCustomerName.trim(), ...(newCustomerPhone ? { phone: newCustomerPhone } : {}) }),
       });
       setCustomers((prev) => [...prev, customer]);
       setCustomerId(customer.id);
       setShowNewCustomer(false);
       setNewCustomerName('');
+      // Theirs now: another new customer added here is someone else.
+      setNewCustomerPhone(null);
     } catch (e) {
       toast.error(friendlyError(e, t('customers.save_failed')));
     } finally {
@@ -640,7 +680,7 @@ function OrderFormContent() {
             dealsEnabled,
             additionsCharged,
             notifyCustomer,
-            ...(draftCode && draftBanner ? { draftId: draftCode } : {}),
+            ...(draftId ? { draftId } : {}),
           }),
         });
         toast.success(t('orders.created'));
@@ -649,11 +689,11 @@ function OrderFormContent() {
     } catch (e) {
       const status = (e as { status?: number } | null)?.status;
       console.error(
-        draftCode && draftBanner ? '[order-draft] save failed' : 'New order: save failed',
-        draftCode && draftBanner ? { draftId: draftCode, status, error: String(e) } : e
+        draftId ? '[order-draft] save failed' : 'New order: save failed',
+        draftId ? { draftId, status, error: String(e) } : e
       );
       toast.error(
-        status === 409 && draftCode && draftBanner
+        status === 409 && draftId
           ? t('orders.draft_already_saved')
           : isEdit ? t('orders.update_failed') : t('orders.create_failed')
       );
@@ -667,6 +707,12 @@ function OrderFormContent() {
       <>
         <PageHeader title={isEdit ? (isNext ? t('orders.next_change_title').replace('{date}', '…') : t('orders.edit')) : t('orders.new_order')} />
         <div className="p-5 space-y-4">
+          {waMessageId && (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              {t('orders.reading_message')}
+            </p>
+          )}
           <div className="h-24 rounded-xl bg-muted animate-pulse" />
           <div className="h-32 rounded-xl bg-muted animate-pulse" />
           <div className="h-20 rounded-xl bg-muted animate-pulse" />
@@ -846,11 +892,13 @@ function OrderFormContent() {
             <div className="flex items-start gap-2.5">
               <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <div className="min-w-0 flex-1 space-y-1 text-sm">
-                <p>{t('orders.draft_filled')}</p>
-                <details>
-                  <summary className="cursor-pointer text-muted-foreground">{t('orders.draft_heard')}</summary>
-                  <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">{draftBanner.transcript}</p>
-                </details>
+                {draftBanner.filled && <p>{t('orders.draft_filled')}</p>}
+                {draftBanner.transcript && (
+                  <details>
+                    <summary className="cursor-pointer text-muted-foreground">{t(waMessageId ? 'orders.customer_message' : 'orders.draft_heard')}</summary>
+                    <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">{draftBanner.transcript}</p>
+                  </details>
+                )}
                 {draftBanner.warnings.map((w, i) => (
                   <p key={i} className="flex items-start gap-1.5 text-warning">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -955,21 +1003,30 @@ function OrderFormContent() {
                   {t('form.add_customer')}
                 </Button>
               ) : (
-                <div className="flex gap-2 animate-expand">
-                  <Input
-                    placeholder={t('form.customer_name')}
-                    value={newCustomerName}
-                    onChange={(e) => setNewCustomerName(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button
-                    size="sm"
-                    loading={creatingCustomer}
-                    disabled={!newCustomerName.trim()}
-                    onClick={handleCreateCustomer}
-                  >
-                    {t('form.add')}
-                  </Button>
+                <div className="space-y-1.5 animate-expand">
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder={t('form.customer_name')}
+                      value={newCustomerName}
+                      onChange={(e) => setNewCustomerName(e.target.value)}
+                      className="flex-1"
+                    />
+                    <Button
+                      size="sm"
+                      loading={creatingCustomer}
+                      disabled={!newCustomerName.trim()}
+                      onClick={handleCreateCustomer}
+                    >
+                      {t('form.add')}
+                    </Button>
+                  </div>
+                  {newCustomerPhone && (
+                    <p className="text-xs text-muted-foreground">
+                      {t('orders.new_customer_phone').split('{phone}')[0]}
+                      <span dir="ltr">{newCustomerPhone}</span>
+                      {t('orders.new_customer_phone').split('{phone}')[1]}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { orderDrafts } from '@/db/schema';
 
@@ -24,15 +24,35 @@ export async function createDraft(v: {
     .values({ id: nanoid(), ...v })
     .onConflictDoNothing({ target: [orderDrafts.tgChatId, orderDrafts.tgMessageId] })
     .returning({ id: orderDrafts.id });
+  await pruneDrafts();
+  return row ?? null;
+}
+
+/** Never throws: a failed prune only leaves old rows for the next draft to remove. */
+async function pruneDrafts(): Promise<void> {
   try {
     await db
       .delete(orderDrafts)
       .where(lt(orderDrafts.createdAt, sql`now() - make_interval(days => ${DRAFT_TTL_DAYS})`));
   } catch (e) {
-    // The draft itself is saved; a failed prune only leaves old rows for the next insert.
     console.error('[order-draft] prune failed', e);
   }
-  return row ?? null;
+}
+
+/**
+ * The one draft of a customer's WhatsApp message (`wa_chat_messages.id`),
+ * created on the first tap; everyone who taps gets the same one, so the message
+ * can become one order only. Pruned first, so an old message is read afresh.
+ */
+export async function chatMessageDraft(v: { groupId: number; createdBy: number; chatMessageId: number }): Promise<DraftRow> {
+  await pruneDrafts();
+  await db
+    .insert(orderDrafts)
+    .values({ id: nanoid(), source: 'whatsapp', ...v })
+    .onConflictDoNothing({ target: orderDrafts.chatMessageId });
+  const [row] = await db.select().from(orderDrafts).where(eq(orderDrafts.chatMessageId, v.chatMessageId)).limit(1);
+  if (!row) throw new Error(`order draft not found after insert, chat message ${v.chatMessageId}`);
+  return row;
 }
 
 /** Remembers the "מפענח…" message so the summary can replace it later. */
@@ -40,6 +60,11 @@ export async function setDraftReply(id: string, replyMessageId: number): Promise
   await db.update(orderDrafts).set({ replyMessageId }).where(eq(orderDrafts.id, id));
 }
 
+/**
+ * Files what was read. Never over a draft an order was already saved from: a
+ * customer's message can be opened twice, and a slow second reading would
+ * otherwise open it for a second order. False when that happened.
+ */
 export async function finishDraft(
   id: string,
   r: {
@@ -48,8 +73,8 @@ export async function finishDraft(
     draft?: unknown;
     error?: string | null;
   }
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(orderDrafts)
     .set({
       status: r.status,
@@ -57,7 +82,9 @@ export async function finishDraft(
       draft: r.draft ?? null,
       error: r.error ?? null,
     })
-    .where(eq(orderDrafts.id, id));
+    .where(and(eq(orderDrafts.id, id), ne(orderDrafts.status, 'used')))
+    .returning({ id: orderDrafts.id });
+  return rows.length > 0;
 }
 
 export async function getDraft(id: string): Promise<DraftRow | null> {
@@ -71,17 +98,18 @@ export function isDraftFresh(row: { createdAt: Date }, now: Date = new Date()): 
 }
 
 /**
- * Takes the draft for one save. A single UPDATE that only matches a `ready`
+ * Takes the draft for one save; null when it can't be. Answers with the customer's
+ * message it was read from, when it was one. A single UPDATE that only matches a `ready`
  * draft of this bakery, so two saves racing each other can't both win and make
  * two orders (neon-http has no transactions to lean on).
  */
-export async function claimDraft(id: string, groupId: number): Promise<boolean> {
+export async function claimDraft(id: string, groupId: number): Promise<{ chatMessageId: number | null } | null> {
   const rows = await db
     .update(orderDrafts)
     .set({ status: 'used' })
     .where(and(eq(orderDrafts.id, id), eq(orderDrafts.groupId, groupId), eq(orderDrafts.status, 'ready')))
-    .returning({ id: orderDrafts.id });
-  return rows.length > 0;
+    .returning({ chatMessageId: orderDrafts.chatMessageId });
+  return rows[0] ?? null;
 }
 
 /**

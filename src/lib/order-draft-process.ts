@@ -53,6 +53,27 @@ export interface DraftJob {
 /** Gemini takes a 20 MB request inline; base64 adds a third, so audio stops at 14 MB. */
 export const MAX_AUDIO_BYTES = 14 * 1024 * 1024;
 
+/** A recording kept at Telegram, as Gemini takes it (base64), or 'too_big' for either of them. */
+export async function fetchTelegramAudio(api: Api, fileId: string, fetchImpl: typeof fetch = fetch): Promise<string | 'too_big'> {
+  let file;
+  try {
+    file = await api.getFile(fileId);
+  } catch (e) {
+    // Over Telegram's own 20 MB bot download limit.
+    if (e instanceof GrammyError && /file is too big/i.test(e.description)) return 'too_big';
+    throw e;
+  }
+  if (!file.file_path) throw new Error('telegram getFile returned no file_path');
+  // The URL holds the bot token: it is never logged, and neither is an error that could carry it.
+  const res = await fetchImpl(`https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`);
+  if (!res.ok) throw new Error(`telegram file download HTTP ${res.status}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  return bytes.length > MAX_AUDIO_BYTES ? 'too_big' : bytes.toString('base64');
+}
+
+/** The type without its parameters ("audio/ogg; codecs=opus"). */
+export const audioMimeType = (mimeType: string | null) => (mimeType ?? 'audio/ogg').split(';')[0].trim();
+
 interface ProcessDeps {
   api?: Api;
   generate?: typeof generateJson;
@@ -124,28 +145,9 @@ export async function processOrderDraft(job: DraftJob, deps: ProcessDeps = {}): 
       const v = job.input;
       console.info('[order-draft] voice', { ...log, seconds: v.duration, bytes: v.fileSize, mime: v.mimeType });
       if (v.fileSize != null && v.fileSize > MAX_AUDIO_BYTES) return await tooLong(api, job, 'too_big');
-      let file;
-      try {
-        file = await api.getFile(v.fileId);
-      } catch (e) {
-        // Over Telegram's own 20 MB bot download limit.
-        if (e instanceof GrammyError && /file is too big/i.test(e.description)) return await tooLong(api, job, 'too_big');
-        throw e;
-      }
-      if (!file.file_path) throw new Error('telegram getFile returned no file_path');
-      // The URL holds the bot token: it is never logged, and neither is an error that could carry it.
-      const res = await (deps.fetchImpl ?? fetch)(
-        `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`
-      );
-      if (!res.ok) throw new Error(`telegram file download HTTP ${res.status}`);
-      const bytes = Buffer.from(await res.arrayBuffer());
-      if (bytes.length > MAX_AUDIO_BYTES) return await tooLong(api, job, 'too_big');
-      input = {
-        kind: 'voice',
-        audioBase64: bytes.toString('base64'),
-        mimeType: (v.mimeType ?? 'audio/ogg').split(';')[0],
-        caption: v.caption,
-      };
+      const audio = await fetchTelegramAudio(api, v.fileId, deps.fetchImpl);
+      if (audio === 'too_big') return await tooLong(api, job, 'too_big');
+      input = { kind: 'voice', audioBase64: audio, mimeType: audioMimeType(v.mimeType), caption: v.caption };
     } else {
       console.info('[order-draft] text', { ...log, chars: job.input.text.length });
       input = { kind: 'text', text: job.input.text };

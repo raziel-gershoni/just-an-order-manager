@@ -32,7 +32,8 @@ export interface CopySource {
 
 export type PrefillSource =
   | { kind: 'copy'; order: CopySource }
-  | { kind: 'draft'; code: string; transcript: string; draft: OrderDraft };
+  // `senderPhone`: a customer's own message, from a number no customer has yet.
+  | { kind: 'draft'; code: string; transcript: string; draft: OrderDraft; senderPhone?: string | null };
 
 export interface PrefillEnv {
   customers: { id: number; name: string }[];
@@ -61,11 +62,14 @@ export interface PrefillPatch {
   isRecurring?: boolean;
   customerSearch?: string;
   newCustomerName?: string;
+  /** Saved with the new customer, so they get the order's WhatsApp message. */
+  newCustomerPhone?: string;
   showNewCustomer?: boolean;
   quickPicks?: number[];
   banner:
     | { kind: 'copy'; id: number; date: string | null; customerId: number; dropped: boolean; none: boolean; droppedTotal: boolean }
-    | { kind: 'draft'; transcript: string; warnings: string[] };
+    // `filled` false: nothing was read from the message, and a warning says why.
+    | { kind: 'draft'; transcript: string; warnings: string[]; filled: boolean };
 }
 
 /** A positive amount as the form's text field holds it, else empty. */
@@ -130,6 +134,12 @@ function prefillFromDraft(source: Extract<PrefillSource, { kind: 'draft' }>, env
     patch.showNewCustomer = true;
     patch.newCustomerName = spoken;
   }
+  // The number is new, so its owner most likely is too, even when someone saved has the same name.
+  if (source.senderPhone && patch.customerId === undefined) {
+    patch.showNewCustomer = true;
+    patch.newCustomerName = spoken ?? '';
+    patch.newCustomerPhone = source.senderPhone;
+  }
 
   // A stated choice is held only while delivery is still offered.
   const delivery = draft.delivery != null && env.deliveryEnabled ? draft.delivery : undefined;
@@ -173,7 +183,12 @@ function prefillFromDraft(source: Extract<PrefillSource, { kind: 'draft' }>, env
     ...patch,
     items: copied.lines,
     hold,
-    banner: { kind: 'draft', transcript: source.transcript, warnings },
+    banner: {
+      kind: 'draft',
+      transcript: source.transcript,
+      warnings,
+      filled: !draft.warnings.some((w) => w.kind === 'no_order' || w.kind === 'not_read'),
+    },
   };
 }
 

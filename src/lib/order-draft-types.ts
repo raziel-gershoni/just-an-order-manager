@@ -14,7 +14,10 @@ export type DraftWarning =
   | { kind: 'date_unclear'; heard: string }
   | { kind: 'date_past'; date: string }
   | { kind: 'multiple_orders' }
-  | { kind: 'past_order_reference'; heard: string };
+  | { kind: 'past_order_reference'; heard: string }
+  // A customer's message with no order in it, or one that could not be read: the form opens with only the customer.
+  | { kind: 'no_order' }
+  | { kind: 'not_read' };
 
 /** One line, already checked against the menu. `heard` is the words that described it. */
 export interface DraftLine {
@@ -33,6 +36,19 @@ export interface OrderDraft {
   delivery: boolean | null;
   notes: string | null;
   warnings: DraftWarning[];
+}
+
+/** A draft with nothing read from the message, and why. */
+export function blankDraft(why: 'no_order' | 'not_read'): OrderDraft {
+  return {
+    customer: { spokenName: null, candidateIds: [] },
+    lines: [],
+    timing: { kind: 'none', date: null, heard: null },
+    recurring: null,
+    delivery: null,
+    notes: null,
+    warnings: [{ kind: why }],
+  };
 }
 
 /** Candidates the model named that are still active, plus every active customer the picker's search on the spoken name finds. */
@@ -95,5 +111,9 @@ export function draftWarningText(w: DraftWarning): string {
       return t('draft.warn_multiple_orders');
     case 'past_order_reference':
       return heardOr('draft.warn_past_order_reference', w.heard);
+    case 'no_order':
+      return t('bot.draft_no_order');
+    case 'not_read':
+      return t('draft.warn_not_read');
   }
 }

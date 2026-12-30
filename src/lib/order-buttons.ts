@@ -541,7 +541,7 @@ async function updateDeliveredMessage(
 }
 
 /** One Telegram edit, waiting as long as a 429 asks. */
-async function withRetry(where: { chatId: string; messageId: number }, edit: () => Promise<unknown>): Promise<void> {
+export async function withRetry(where: { chatId: string; messageId: number }, edit: () => Promise<unknown>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await edit();

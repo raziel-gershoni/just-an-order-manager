@@ -95,6 +95,7 @@ function Body({ m, renderMedia }: { m: ChatMessageView; renderMedia: (m: ChatMes
         </p>
       );
     case 'no_answer_needed':
+    case 'answer_needed':
       return null;
     default:
       return <p className="text-sm text-muted-foreground">{t('chats.preview_other')}</p>;
@@ -120,9 +121,12 @@ export function ChatBubble({
 }) {
   if (m.direction === 'note') {
     const name = m.sentByName;
+    const needed = m.content.kind === 'answer_needed';
     return (
       <p className="py-1 text-center text-xs text-muted-foreground">
-        {name ? t('chats.note_no_answer').replace('{name}', name) : t('chats.note_no_answer_plain')}
+        {name
+          ? t(needed ? 'chats.note_needs_answer' : 'chats.note_no_answer').replace('{name}', () => name)
+          : t(needed ? 'chats.needs_answer' : 'chats.note_no_answer_plain')}
       </p>
     );
   }

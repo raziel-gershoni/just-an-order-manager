@@ -10,11 +10,12 @@ import { recipientsLine } from './recipients-line';
 import type { BakeLine, PrepLine } from './day-digest';
 import { sendWhatsAppTemplate } from './whatsapp';
 import { addDaysStr, daysAgoLabel, formatWeekdayShort } from './date-utils';
-import { siteBaseUrl } from './site-url';
 import { orderStaffSummary } from './order-staff-summary';
 import { bakeDayOf } from './bake-day';
 import type { InboundContent, InboundItem, MediaKind } from './whatsapp-inbound';
 import { recordForwardCopies, type ForwardCopy } from './wa-forward-copies';
+import { canMakeOrder, forwardKeyboard, openChatKeyboard } from './wa-forward-keyboard';
+import type { ChatContext } from './wa-chat-types';
 import type { InlineKeyboardMarkup, Message } from 'grammy/types';
 import {
   deliveredMessage,
@@ -602,12 +603,14 @@ export async function notifyCustomerWhatsApp(
   groupId: number,
   customerPhones: string[] | null,
   templateName: string,
-  params?: string[]
+  params?: string[],
+  // The customer's message an order was made from: its confirmation answers it.
+  answers: ChatContext['answers'] = false
 ) {
   if (!customerPhones || customerPhones.length === 0) return;
   await Promise.allSettled(
     customerPhones.map((p) => sendWhatsAppTemplate(p, templateName, 'he', params, undefined, {
-      chat: { groupId, source: 'auto', sentBy: null, answers: false },
+      chat: { groupId, source: 'auto', sentBy: null, answers },
     }))
   );
 }
@@ -815,6 +818,8 @@ export interface WhatsAppForwardTarget {
   customers: { id: number; name: string }[];
   /** The conversation in this group that the forward's open-chat button leads to. */
   chatId: number;
+  /** The message as stored in that conversation: what the create-order button reads. */
+  messageId: number;
 }
 
 // Telegram: 4096 characters a message, 1024 a caption. HTML length is counted,
@@ -918,10 +923,6 @@ interface ForwardPlan {
   tail?: string;
 }
 
-/** The button every WhatsApp message to staff carries: opens the chat inside the app. */
-function openChatKeyboard(chatId: number): InlineKeyboard {
-  return new InlineKeyboard().webApp(t('notify.wa_open_chat'), `${siteBaseUrl()}/miniapp/chats/${chatId}`);
-}
 
 /** A head and the text under it, the text cut (with …) so the whole fits in one Telegram message. */
 function headWithText(head: string, text: string): string {
@@ -933,10 +934,11 @@ function planForward(msg: WhatsAppForward, target: WhatsAppForwardTarget): Forwa
   const head = `<b>💬 ${t('notify.wa_message')}</b>\n${waSenderLine(msg.sender, target.customers)}`;
   const { lead, text } = describeContent(msg.content, msg.file);
   const info = lead.join('\n');
-  const keyboard = openChatKeyboard(target.chatId);
-  if (target.customers.length === 1) {
-    keyboard.row().webApp(t('notify.wa_open_customer'), `${siteBaseUrl()}/miniapp/customers/${target.customers[0].id}`);
-  }
+  const keyboard = forwardKeyboard({
+    chatId: target.chatId,
+    customerId: target.customers.length === 1 ? target.customers[0].id : null,
+    orderFrom: canMakeOrder(msg.content) ? target.messageId : null,
+  });
 
   const prefix = (info ? `${head}\n\n${info}` : head) + (text ? (info ? '\n' : '\n\n') : '');
   const chunks = text ? splitEscaped(text, TG_TEXT_LIMIT - prefix.length, TG_TEXT_LIMIT) : [];
@@ -1158,7 +1160,8 @@ export async function notifyWhatsAppMessage(
       if (res.status === 'fulfilled') {
         sent += 1;
         reached.push(jobs[i].name);
-        for (const messageId of res.value.ids) copies.push({ ...jobs[i].copy, messageId });
+        // The buttons are on the first message of the forward (see deliverForward).
+        res.value.ids.forEach((messageId, n) => copies.push({ ...jobs[i].copy, messageId, orderButton: n === 0 && canMakeOrder(msg.content) }));
         fileId ??= res.value.fileId;
       } else {
         failed += 1;

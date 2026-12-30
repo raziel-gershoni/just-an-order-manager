@@ -148,8 +148,7 @@ export async function handleInboundMessage(item: InboundItem): Promise<void> {
     // so Meta's retry redoes the rest (the store ignores a message it already has).
     const targets: WhatsAppForwardTarget[] = [];
     for (const g of groups) {
-      const { chatId } = await storeInbound(g.groupId, item, 'pending');
-      targets.push({ ...g, chatId });
+      targets.push({ ...g, ...(await storeInbound(g.groupId, item, 'pending')) });
     }
     const file = await loadFile(item);
     if (file && file.state !== 'ready') await setInboundFileOutcome(item.messageId, file.state);
