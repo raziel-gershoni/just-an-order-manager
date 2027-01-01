@@ -108,7 +108,7 @@ A new bottom-nav tab, שיחות, for owners and managers only. The nav already 
 ```
 
 - **Order:** one row per chat, newest message first, with a tie-break on the chat id.
-- **What a row shows:** the name, then the last message's first line and its time (hh:mm today; "אתמול"; otherwise the day and date). When the bakery sent that message, its WhatsApp tick comes before the text, the same icons as in the chat: sending, sent, delivered, read, or red when it did not arrive (the owner, 2026-12-30). A customer's message and a note have none.
+- **What a row shows:** the name, then the last message's first line and its time (hh:mm today; "אתמול"; otherwise the day and date). When the bakery sent that message, its WhatsApp tick comes before the text, the same icons as in the chat: sending, sent, delivered, read, or red when it did not arrive (the owner, 2026-12-30). Read is WhatsApp's blue and a heavier line, here and in the chat: the app's violet was too close to the grey of delivered (the owner, 2027-01-01). A customer's message and a note have none.
 - **Names:**
   - a saved customer's name, with the number's label beside it when it has one (added 2026-12-27);
   - otherwise the name WhatsApp gives, marked as not saved (gender-neutral wording, builder picks it);
